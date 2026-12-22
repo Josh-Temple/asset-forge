@@ -60,6 +60,11 @@ def _register_builtins():
                 raise ValueError(f"Unknown wagasa generator params: {', '.join(sorted(params))}")
             return standalone()
 
+    if "arch_building" not in GENERATORS:
+        from .library import register_library
+
+        register_library(register)
+
 
 def _only(obj, keys, path):
     if not isinstance(obj, dict):

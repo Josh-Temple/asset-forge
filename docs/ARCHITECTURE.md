@@ -53,3 +53,12 @@ Python は NumPy と SciPy を使って形状と微分を計算し、連続メ�
 [export.py](../forge/export.py) は原点を足元へ移し、右手系の Y 上、メートルへ変換する。変換で反転する面の向きを補正し、極などで面積のない三角形を除去する。布地はレンダラーと共通の関数を [tiles.cpp](../native/tiles.cpp) から呼んで512角の色タイルを得る。glTF 2.0 では頂点の濃淡と PBR 素材、OBJ では MTL 素材を使う。インターチェンジの目的は形状と素材の受け渡し。複数の開いた曲面を持ち、閉じたソリッド、骨格やリグ付きの配布モデルではない。
 
 スコアの数式と比較対象は [SCORING.md](SCORING.md)、実行手順は [CLI.md](CLI.md) にまとめた。標準体と自由な表情を区別した上で、正面で見えない側頭部、袂の裏、手と道具の接触を必ず中間角でも見る。
+
+## 拡張モジュール構成（Phase 1〜7）
+
+- [dsl.py](../forge/dsl.py)・[io.py](../forge/io.py): 宣言的シーンDSL、OBJ / glTF / GLB インポート、ジェネレータ登録機構。
+- [ops.py](../forge/ops.py)・[sdf.py](../forge/sdf.py): `extrude`/`lathe`/`mirror`/`array`、クリース対応 Loop Subdivision、Surface Nets およびシャープエッジ保持 QEF Dual Contouring SDF。
+- [rig.py](../forge/rig.py)・[anim.py](../forge/anim.py): 骨格・LBS/DQS スキニング・モーフ・キーフレームタイムライン・2ボーンIK・バネ減衰チェーン・glTF 2.0 アニメーション書き出し。
+- [uv.py](../forge/uv.py)・[lod.py](../forge/lod.py): 自動UV展開（ボックス投影／スマートアイランドパッキング）と Garland–Heckbert QEM メッシュ削減。
+- [post.py](../forge/post.py)・[qa.py](../forge/qa.py): CPU決定論的NPRポストプロセス（ブルーム・墨滲み・和紙グレイン・色調補正・ビネット）と参照なしジオメトリQA。
+- [library/](../forge/library/)・[viewer.py](../forge/viewer.py): 建築・人型・植生／岩の手続きアセットライブラリと、外部CDN不要の単一HTML WebGL ビューア生成。

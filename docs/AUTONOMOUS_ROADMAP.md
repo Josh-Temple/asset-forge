@@ -18,9 +18,9 @@ Target state: Evolve `Josh-Temple/asset-forge` into a production-ready, AI-agent
 | Phase 2 | CAD/Mesh Ops, Loop Subdiv, SDF Surface Nets, Rigging/Skinning/Morphs, Skinned glTF | `[x] DONE` | #4 (`47b38ea`) | Merged |
 | Phase 3 | Data-Driven Materials, Image Textures, Emissive, Distance Fog, Reference-Free QA | `[x] DONE` | #5 (`21412fe`) | Merged |
 | Phase 4 | Animation Timeline, 2-Bone IK, Spring Secondary Motion & glTF Animation Export | `[x] DONE` | #8 (`616ae77`) | Merged |
-| Phase 5 | Point/Spot Lights, Alpha Transparency, Planar Water Reflections & NPR Post-Processing | `[x] DONE` | local `feat/phase5-lighting-water-post` | 59/59 tests passing (awaiting push/PR approval) |
-| Phase 6 | Auto-UV Unwrapping, QEM Mesh Decimation (LOD) & Sharp-Edge SDF (Dual Contouring) | `[x] DONE` | local `feat/phase6-uv-lod-dc` | 64/64 tests passing (awaiting push/PR approval) |
-| **Phase 7** | **Procedural Asset Library, Interactive HTML/Three.js Viewer & End-to-End Showcase** | `[ ] TODO` | — | Next up (final integration & docs) |
+| Phase 5 | Point/Spot Lights, Alpha Transparency, Planar Water Reflections & NPR Post-Processing | `[x] DONE` | #9 (`e15f567`) | Merged (59/59 tests passing) |
+| Phase 6 | Auto-UV Unwrapping, QEM Mesh Decimation (LOD) & Sharp-Edge SDF (Dual Contouring) | `[x] DONE` | #10 (`b0081de`) | Merged (64/64 tests passing) |
+| Phase 7 | Procedural Asset Library, Interactive HTML/Three.js Viewer & End-to-End Showcase | `[x] DONE` | #11 | Merged (67/67 tests passing; Phase 1-7 complete) |
 
 ---
 
@@ -82,3 +82,4 @@ Target state: Evolve `Josh-Temple/asset-forge` into a production-ready, AI-agent
 - **2026-12-22 (Run 1)**: Completed Phase 4 (`forge/anim.py`, quaternion/scale rig support, glTF 2.0 `animations` + morph targets export & `check_gltf` validation, `animate` CLI + `config/phase4_demo.json`, `bind_parts` sub-part prefix fix caught via visual contact sheet QA). 54/54 tests passing.
 - **2026-12-22 (Run 2)**: Completed Phase 5 (`render_v2` local point/spot NPR lights, back-to-front sorted alpha transparency, half-res mirrored planar water reflections with ripple distortion, deterministic CPU `forge/post.py` bloom/ink-bleed/grade/washi-grain/vignette, `config/phase5_demo.json`, `tests/test_phase5.py`). 59/59 tests passing (Milestone A preserved); visual QA caught empty-background bloom leak & shoji blowout, both fixed and verified.
 - **2026-12-22 (Run 3)**: Completed Phase 6 (`forge/uv.py` box projection & normal-clustered smart UV shelf packing, `forge/lod.py` Garland-Heckbert QEM edge-collapse decimation + `lod` CLI & DSL modifier, `forge/sdf.py` vectorized QEF Dual Contouring with sharp-normal splitting, `forge/ops.py` Hoppe crease-aware Loop subdivision, `config/phase6_demo.json`, `tests/test_phase6.py`). 64/64 tests passing (Milestone A preserved); visual side-by-side comparison verified.
+- **2026-12-22 (Run 4)**: Completed Phase 7 (`forge/library/` with 8 parametric generators, offline zero-CDN WebGL `forge/viewer.py` + `viewer` CLI with QA HUD & animation scrubber, end-to-end `examples/showcase_edo_pier.json` verified via PNG/MP4/HTML/animated glTF/QA, `tests/test_phase7.py`, and updated `README.md`, `docs/CLI.md`, `docs/ARCHITECTURE.md`). **67/67 tests passing** (Milestone A preserved).

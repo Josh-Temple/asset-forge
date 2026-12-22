@@ -57,3 +57,23 @@ python -m forge turntable --duo --size 1920x1080 --fps 30 --seconds 8 --out runs
 | [ref/](ref/)、[ref/crops/](ref/crops/) | 提供された見本・比較用クロップ |
 
 制作条件は [AGENTS.md](AGENTS.md)、[企画書](docs/PROJECT_BRIEF.md)、[実測メモ](docs/REFERENCE_MEASUREMENTS.md) にある。
+
+## 汎用3Dモデリング・アニメーション・NPR機能（Phase 1〜7）
+
+Milestone A との完全後方互換（6面 **98.254 / 100**）を維持したまま、AIエージェント駆動の汎用3Dエンジンへ拡張済み。
+
+- **宣言的シーンDSL & 透視投影・インポート（Phase 1）**: `subject: "scene"` による階層ノード、透視カメラ（`fov`/`distance`/`near`）、OBJ / glTF 2.0 / GLB インポート。
+- **CAD演算・SDF・リギング（Phase 2）**: `extrude` / `lathe` / `subdivide` / `mirror` / `array`、SDFメッシング、LBS / DQS スキニング、モーフターゲット、スキン付き glTF 2.0 書き出し。
+- **データ駆動マテリアル・霧・参照なしQA（Phase 3）**: 画像テクスチャ、自己発光 `emissive`、距離フォグ、`qa --silhouette` による非多様体・浮遊パーツ・シルエット自動監査。
+- **アニメーション・2ボーンIK・揺れもの物理（Phase 4）**: `STEP`/`LINEAR`/`CUBIC`・クォータニオンSLERP、2ボーンIK、バネ減衰チェーン、glTF 2.0 `animations` 書き出し・検証、`animate` CLI。
+- **局所光源・半透明・水面反射・ポストプロセス（Phase 5）**: 最大32灯の点光源／スポットライト、マテリアル別 `alpha` 半透明、平面水面反射＋波紋、CPU決定論的ブルーム／墨滲み／和紙グレイン／ビネット。
+- **自動UV・QEM LOD・Dual Contouring（Phase 6）**: ボックス投影／スマートアイランドUV展開、`lod` CLI／モディファイア（Garland–Heckbert QEM）、シャープエッジ保持 Dual Contouring SDF、クリース対応 Loop Subdivision。
+- **手続きアセットライブラリ・オフラインビューア（Phase 7）**: `forge/library/`（`arch_building`, `tiled_roof`, `shoji_wall`, `lantern`, `wooden_bridge`, `stylized_humanoid`, `stylized_tree`, `rock_cluster`）、完全オフライン動作の `viewer` HTML/WebGL 出力、統合ショーケース `examples/showcase_edo_pier.json`。
+
+```sh
+python -m forge render --config examples/showcase_edo_pier.json --out runs/showcase.png --ss 2
+python -m forge viewer --config examples/showcase_edo_pier.json --out runs/showcase.html
+python -m forge animate --config examples/showcase_edo_pier.json --out runs/showcase.mp4
+python -m forge lod --config config/phase6_demo.json --ratio 0.5 --format gltf --check --out runs/lod
+python -m forge qa --config examples/showcase_edo_pier.json --silhouette
+```

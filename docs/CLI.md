@@ -148,3 +148,15 @@ python -m forge verify runs/model/woman.obj runs/model/woman.gltf runs/turntable
 ## Milestone A をまとめて作り直す
 
 `make milestone-a` は SS3 で6面を再採点し、98点以上ならモデル、番傘の絵、表情シート、回転動画を順に作って照合する。出力先は `runs/milestone-a/`。変更する場合は `make milestone-a A_OUT=runs/new-take` を使う。過去の監査記録と制作推移は変更しない。
+
+## 汎用シーン・アニメーション・LOD・ビューア（Phase 1〜7）
+
+| コマンド | 主な用途 | 出力 |
+|---|---|---|
+| `qa --config FILE [--silhouette]` | 参照画像なしの幾何・非多様体・浮遊パーツ・シルエット監査 | 監査JSON（任意で `--out qa.json`） |
+| `animate --config FILE --out FILE.mp4` | 宣言的 `animation` クリップ（IK・バネ物理含む）の動画／シート書き出し | MP4（任意で `--sheet PNG`） |
+| `lod --config FILE --ratio 0.5 --out DIR` | QEMエッジ崩壊によるメッシュ削減と OBJ / glTF 2.0 書き出し | 削減済みモデル＋統計JSON |
+| `viewer --config FILE --out FILE.html` | 完全オフライン動作のインタラクティブ HTML5/WebGL ビューア生成 | 単一HTML（QA HUD・ワイヤー・法線・骨格・再生バー付き） |
+
+- `render` / `turntable` / `animate` では `--fov`、`--distance`、`--near` で透視投影カメラを指定可能。
+- `export --format gltf --check` は静的メッシュに加え、スキン（`skins`）、モーフターゲット、アニメーション（`animations`）を含めて書き出し・検証する。
