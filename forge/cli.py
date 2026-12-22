@@ -57,7 +57,7 @@ def parser():
             )
         if name in ("render", "hero", "turntable"):
             p.add_argument("--size", metavar="WIDTHxHEIGHT")
-            for name_arg in ("yaw", "pitch", "roll", "scale"):
+            for name_arg in ("yaw", "pitch", "roll", "scale", "fov", "distance", "near"):
                 p.add_argument("--" + name_arg, type=float)
             p.add_argument("--center", type=float, nargs=3, metavar=("X", "Y", "Z"))
             p.add_argument(
@@ -84,7 +84,10 @@ def parser():
 
 
 def camera_args(args):
-    options = {k: getattr(args, k) for k in ("yaw", "pitch", "roll", "scale", "center")}
+    options = {
+        k: getattr(args, k)
+        for k in ("yaw", "pitch", "roll", "scale", "center", "fov", "distance", "near")
+    }
     if args.size:
         size = re.fullmatch(r"([1-9]\d*)[xX]([1-9]\d*)", args.size)
         if not size:
@@ -144,7 +147,7 @@ def batch(manifest, out, ss, sheet=None, columns=3):
         if not re.fullmatch("[A-Za-z0-9_-]+", key) or not isinstance(change, dict):
             raise ValueError("Expected portable variant names and JSON objects")
         raw = merge(base, change)
-        jobs.append((key, raw, Recipe.parse(raw)))
+        jobs.append((key, raw, Recipe.parse(raw, base_dir=manifest.parent)))
     if sheet:
         if action != "render" or sheet.suffix.lower() != ".png" or columns < 1:
             raise ValueError("Specify a PNG sheet and positive column count for a render batch")
@@ -192,10 +195,11 @@ def run(args):
     if task == "batch":
         return batch(args.manifest, out, args.ss, args.sheet, args.columns)
     raw = read_json(args.config) if args.config else {}
+    base_dir = args.config.parent if args.config else None
     if task == "hero":
         raw = merge(read_json(ROOT / "config/hero.json"), raw)
         raw["subject"] = "hero"
-    recipe = Recipe.parse(raw)
+    recipe = Recipe.parse(raw, base_dir=base_dir)
     if task in ("render", "hero"):
         return still(recipe, out, args.ss, camera_args(args), args.channel, args.shadow)
     if task == "turntable":

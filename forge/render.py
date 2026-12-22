@@ -1,4 +1,4 @@
-"""Bridge to the orthographic CPU rasterizer."""
+"""Bridge to the orthographic and perspective CPU rasterizer."""
 
 import ctypes as ct
 import os
@@ -67,20 +67,46 @@ class Camera:
     roll: float = 0.0
     center: tuple = (0.0, 272.0, 0.0)
     shift: tuple = (0.0, 0.0)
+    fov: float = 0.0
+    distance: float = 0.0
+    near: float = 5.0
 
-    def params(self, light, ink):
+    def params(self, light, ink, shadow_center=(0.0, 268.0, 0.0), shadow_extent=570.0):
         if (
             np.shape(self.center) != (3,)
             or np.shape(self.shift) != (2,)
             or np.shape(light) != (3,)
+            or np.shape(shadow_center) != (3,)
             or not 0.0001 <= self.scale <= 200
             or not 0 <= ink <= 5
+            or not 0 <= self.fov <= 150
+            or not 0 <= self.distance <= 100_000
+            or not 0.01 <= self.near <= 10_000
+            or shadow_extent <= 0
             or np.linalg.norm(np.asarray(light)[::2]) <= 1.0e-5
         ):
             raise ValueError("Invalid camera or light")
         rot = rotate("z", self.roll) @ rotate("x", self.pitch) @ rotate("y", -self.yaw)
-        target = self.center - (rot[:2].T @ self.shift) / self.scale
-        return np.array([*target, *rot.ravel(), *light, self.scale, ink], np.float32)
+        eff_scale = self.scale
+        if self.fov > 0 and self.distance > 0:
+            focal = (self.height * 0.5) / np.tan(np.deg2rad(self.fov * 0.5))
+            eff_scale = focal / self.distance
+        target = self.center - (rot[:2].T @ self.shift) / eff_scale
+        return np.array(
+            [
+                *target,
+                *rot.ravel(),
+                *light,
+                self.scale,
+                ink,
+                self.fov,
+                self.distance,
+                self.near,
+                *shadow_center,
+                shadow_extent,
+            ],
+            np.float32,
+        )
 
 
 @dataclass
@@ -96,13 +122,24 @@ class Frame:
 
 
 class Renderer:
-    def __init__(self, scene, *, light=(-0.09, -0.46, 0.91), ink=1.0, palette=PALETTE):
+    def __init__(
+        self,
+        scene,
+        *,
+        light=(-0.09, -0.46, 0.91),
+        ink=1.0,
+        palette=PALETTE,
+        shadow_center=None,
+        shadow_extent=None,
+    ):
         self._draw_lock = Lock()
         self.light, self.ink = light, ink
         self.materials = table(palette)
         if self.materials.shape != (len(palette), 15) or not np.isfinite(self.materials).all():
             raise ValueError("Invalid materials")
         names = list(palette)
+        if not scene.parts:
+            raise ValueError("Empty scene")
         vertices, faces, offset = [], [], 0
         for part in scene.parts:
             if (
@@ -128,6 +165,16 @@ class Renderer:
             raise ValueError("Invalid vertex data")
         if len(self.f) > 2**31 - 1:
             raise ValueError("Too many triangles")
+        if shadow_center == "auto" or shadow_extent == "auto":
+            lo = self.v[:, :3].min(axis=0)
+            hi = self.v[:, :3].max(axis=0)
+            auto_center = tuple(float(x) for x in (lo + hi) * 0.5)
+            auto_extent = max(10.0, float(np.linalg.norm(hi - lo)) * 1.15)
+            self._shadow_center = auto_center if shadow_center in (None, "auto") else tuple(shadow_center)
+            self._shadow_extent = auto_extent if shadow_extent in (None, "auto") else float(shadow_extent)
+        else:
+            self._shadow_center = (0.0, 268.0, 0.0) if shadow_center is None else tuple(shadow_center)
+            self._shadow_extent = 570.0 if shadow_extent is None else float(shadow_extent)
         # Depth cache keys assume a frozen scene. Build a new renderer for a new pose.
         for buf in (self.f, self.v, self.materials):
             buf.flags.writeable = False
@@ -147,16 +194,16 @@ class Renderer:
             or shadow > 8192
         ):
             raise ValueError("Use dimensions 1–16384, ≤60M samples, shadow map 1–8192")
-        params = camera.params(self.light, self.ink)
+        params = camera.params(self.light, self.ink, self._shadow_center, self._shadow_extent)
         if (
-            params.shape != (17,)
+            params.shape != (24,)
             or not np.isfinite(params).all()
             or np.abs(params[:3] * params[15]).max() > 100_000_000
             or np.abs(params[12:15]).max() > 10_000
         ):
             raise ValueError("Invalid camera or light")
         pixels = np.empty((h, w, 8), dtype=np.uint8)
-        key = (shadow, tuple(self.light))
+        key = (shadow, tuple(self.light), self._shadow_center, self._shadow_extent)
         reuse = self._shadow_key == key
         if not reuse:
             self._shadows = np.empty((2, shadow, shadow), dtype=np.float32)

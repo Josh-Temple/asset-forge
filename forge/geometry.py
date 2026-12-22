@@ -154,6 +154,126 @@ class Scene:
             normal[k] = unit(normal[neighbor].sum(axis=0))
         return self.grid(name, material, p + center, wrap=True, normal=normal, paint=paint)
 
+    def box(
+        self,
+        name,
+        material,
+        size=(20.0, 20.0, 20.0),
+        center=(0.0, 0.0, 0.0),
+        *,
+        bevel=0.0,
+        n=24,
+        m=14,
+        paint=1.0,
+    ):
+        """Axis-aligned box; bevel in (0, 1] builds a rounded superellipsoid box."""
+        sx, sy, sz = (float(v) for v in size)
+        cx, cy, cz = (float(v) for v in center)
+        if bevel > 0.0:
+            power = max(0.08, min(1.0, float(bevel)))
+            return self.ellipsoid(
+                name,
+                material,
+                (cx, cy, cz),
+                (sx * 0.5, sy * 0.5, sz * 0.5),
+                n=n,
+                m=m,
+                power=power,
+                latitude=power,
+                paint=paint,
+            )
+        hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+        # 6 crisp quad faces with outward normals (+X right, +Y down, +Z front).
+        quads = [
+            # +Z front
+            ((hx, -hy, hz), (-hx, -hy, hz), (-hx, hy, hz), (hx, hy, hz), (0, 0, 1), (0, 1, 0)),
+            # -Z back
+            ((-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz), (0, 0, -1), (0, 1, 0)),
+            # +X right
+            ((hx, -hy, -hz), (hx, -hy, hz), (hx, hy, hz), (hx, hy, -hz), (1, 0, 0), (0, 1, 0)),
+            # -X left
+            ((-hx, -hy, hz), (-hx, -hy, -hz), (-hx, hy, -hz), (-hx, hy, hz), (-1, 0, 0), (0, 1, 0)),
+            # -Y top
+            ((-hx, -hy, hz), (hx, -hy, hz), (hx, -hy, -hz), (-hx, -hy, -hz), (0, -1, 0), (0, 0, -1)),
+            # +Y bottom
+            ((-hx, hy, -hz), (hx, hy, -hz), (hx, hy, hz), (-hx, hy, hz), (0, 1, 0), (0, 0, 1)),
+        ]
+        verts = np.empty((24, 9), dtype=np.float32)
+        tangents = np.empty((24, 3), dtype=np.float32)
+        faces = np.empty((12, 3), dtype=np.int32)
+        uvs = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+        origin = np.array([cx, cy, cz], dtype=np.float32)
+        for i, (p0, p1, p2, p3, nrm, tan) in enumerate(quads):
+            base = i * 4
+            for k, (pt, (u, v)) in enumerate(zip((p0, p1, p2, p3), uvs)):
+                verts[base + k, :3] = origin + np.array(pt, dtype=np.float32)
+                verts[base + k, 3:6] = nrm
+                verts[base + k, 6] = u
+                verts[base + k, 7] = v
+                verts[base + k, 8] = paint
+                tangents[base + k] = tan
+            faces[i * 2] = (base, base + 1, base + 2)
+            faces[i * 2 + 1] = (base, base + 2, base + 3)
+        surf = Surface(name, material, verts, faces, tangents)
+        self.parts.append(surf)
+        return surf
+
+    def cylinder(
+        self,
+        name,
+        material,
+        radius=10.0,
+        height=40.0,
+        center=(0.0, 0.0, 0.0),
+        *,
+        radius_top=None,
+        n=24,
+        cap=True,
+        textile=False,
+        paint=1.0,
+    ):
+        """Vertical cylinder or frustum along Y, with optional top and bottom caps."""
+        r_bot = float(radius)
+        r_top = r_bot if radius_top is None else float(radius_top)
+        cx, cy, cz = (float(v) for v in center)
+        y0, y1 = cy - height * 0.5, cy + height * 0.5
+        rows = np.array(
+            [
+                [y0, r_top, cz + r_top, cz - r_top, cx],
+                [y1, r_bot, cz + r_bot, cz - r_bot, cx],
+            ],
+            dtype=float,
+        )
+        side = self.loft(name, material, rows, n=n, sub=2, textile=textile, paint=paint)
+        if cap:
+            theta = np.arange(n) * TAU / n
+            for label, y, rad, nrm in (
+                (f"{name}_top", y0, r_top, (0.0, -1.0, 0.0)),
+                (f"{name}_bot", y1, r_bot, (0.0, 1.0, 0.0)),
+            ):
+                if rad <= 1e-6:
+                    continue
+                ring_x = cx + rad * np.sin(theta)
+                ring_z = cz + rad * np.cos(theta)
+                pts = np.empty((n + 1, 9), dtype=np.float32)
+                pts[0, :3] = (cx, y, cz)
+                pts[1:, 0] = ring_x
+                pts[1:, 1] = y
+                pts[1:, 2] = ring_z
+                pts[:, 3:6] = nrm
+                pts[0, 6:8] = (0.5, 0.5)
+                pts[1:, 6] = 0.5 + 0.5 * np.sin(theta)
+                pts[1:, 7] = 0.5 + 0.5 * np.cos(theta)
+                pts[:, 8] = paint
+                idx = np.arange(1, n + 1, dtype=np.int32)
+                nxt = np.roll(idx, -1)
+                tri = np.column_stack([np.zeros(n, dtype=np.int32), idx, nxt])
+                if nrm[1] > 0:
+                    tri = tri[:, ::-1]
+                tan = np.broadcast_to(np.array([1.0, 0.0, 0.0], np.float32), (n + 1, 3)).copy()
+                self.parts.append(Surface(label, material, pts, tri, tan))
+        return side
+
     def loft(
         self, name, material, rows, *, n=48, sub=4, power=1.0, deform=None, textile=False, paint=1.0
     ):
@@ -251,12 +371,66 @@ class Scene:
             p = deform(p, theta, spine)
         return self.grid(name, material, p, wrap=True, loop=loop, paint=paint)
 
-    def transform(self, start, rot, pivot=(0, 0, 0), scale=1.0, offset=(0, 0, 0)):
+    def transform(self, start, rot=None, pivot=(0, 0, 0), scale=1.0, offset=(0, 0, 0)):
+        rot_m = np.eye(3) if rot is None else np.asarray(rot, float)
+        piv = np.asarray(pivot, float)
+        off = np.asarray(offset, float)
+        sc = np.asarray(scale, float)
+        non_uniform = sc.ndim > 0 and sc.size == 3
+        if non_uniform and np.any(np.abs(sc) < 1e-12):
+            raise ValueError("Scale components must be non-zero")
         for part in self.parts[start:]:
             v = part.vertices
-            v[:, :3] = ((v[:, :3] - pivot) @ rot.T + pivot) * scale + offset
-            v[:, 3:6] = v[:, 3:6] @ rot.T
-            part.tangent[:] = part.tangent @ rot.T
+            if non_uniform:
+                local = (v[:, :3] - piv) * sc
+                v[:, :3] = local @ rot_m.T + piv + off
+                v[:, 3:6] = unit(v[:, 3:6] / sc) @ rot_m.T
+                part.tangent[:] = unit(part.tangent * sc) @ rot_m.T
+            else:
+                v[:, :3] = ((v[:, :3] - piv) @ rot_m.T + piv) * sc + off
+                v[:, 3:6] = v[:, 3:6] @ rot_m.T
+                part.tangent[:] = part.tangent @ rot_m.T
+
+    def merge(
+        self,
+        other,
+        *,
+        rot=None,
+        pivot=(0, 0, 0),
+        scale=1.0,
+        offset=(0, 0, 0),
+        material=None,
+        prefix=None,
+    ):
+        """Copy all surfaces from another Scene into this Scene with an optional transform."""
+        start = len(self.parts)
+        for part in other.parts:
+            name = f"{prefix}/{part.name}" if prefix else part.name
+            mat = material if material is not None else part.material
+            self.parts.append(
+                Surface(
+                    name,
+                    mat,
+                    part.vertices.copy(),
+                    part.faces.copy(),
+                    part.tangent.copy(),
+                )
+            )
+        if (
+            rot is not None
+            or np.any(np.asarray(offset, float) != 0)
+            or np.any(np.asarray(scale, float) != 1)
+        ):
+            self.transform(start, rot, pivot=pivot, scale=scale, offset=offset)
+        return self.parts[start:]
+
+    def bounds(self):
+        """Return (min_xyz, max_xyz) across all surfaces in the scene."""
+        if not self.parts:
+            raise ValueError("Empty scene")
+        lo = np.min([p.vertices[:, :3].min(axis=0) for p in self.parts], axis=0)
+        hi = np.max([p.vertices[:, :3].max(axis=0) for p in self.parts], axis=0)
+        return lo.astype(float), hi.astype(float)
 
 
 def fabric_uv(p):
@@ -274,3 +448,8 @@ def rotate(axis, degrees):
     mat[a, a] = mat[b, b] = c
     mat[a, b], mat[b, a] = -s, s
     return mat
+
+
+def euler(rx=0.0, ry=0.0, rz=0.0):
+    """Intrinsic XYZ Euler rotation matrix in degrees."""
+    return rotate("z", rz) @ rotate("y", ry) @ rotate("x", rx)

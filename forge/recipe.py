@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .dsl import GENERATORS, _register_builtins, build_scene, validate_scene_spec
 from .geometry import unit
 from .materials import MOTIFS, PALETTE
 from .render import Camera, Renderer
@@ -94,6 +95,12 @@ def camera_settings(d):
             number(d[k], -3600, 3600, k)
     if "scale" in d:
         number(d["scale"], 0.01, 200, "scale")
+    if "fov" in d:
+        number(d["fov"], 0, 150, "fov")
+    if "distance" in d:
+        number(d["distance"], 0, 100000, "distance")
+    if "near" in d:
+        number(d["near"], 0.01, 10000, "near")
     for k, n in [("center", 3), ("shift", 2)]:
         if k in d:
             result[k] = vector(d[k], n, -100000, 100000, k)
@@ -117,20 +124,43 @@ class Recipe:
     ink: float = 1.0
     palette: dict = field(default_factory=PALETTE.copy)
     camera: dict = field(default_factory=dict)
+    scene_spec: object = None
+    base_dir: Path | None = None
+    generator_params: dict = field(default_factory=dict)
 
     @classmethod
-    def parse(cls, raw):
+    def parse(cls, raw, *, base_dir=None):
+        _register_builtins()
         only(
             raw,
-            ["version", "subject", "stage", "pose", "shape", "light", "ink", "palette", "camera"],
+            [
+                "version",
+                "subject",
+                "stage",
+                "pose",
+                "shape",
+                "light",
+                "ink",
+                "palette",
+                "camera",
+                "scene",
+                "params",
+            ],
             "recipe",
         )
         version = raw.get("version", 1)
         if type(version) is not int or version != 1:
             raise ValueError("Expected recipe version 1")
-        subject = raw.get("subject", "woman")
-        if subject not in ("woman", "wagasa", "hero"):
+        scene_spec = raw.get("scene")
+        default_subject = "scene" if scene_spec is not None else "woman"
+        subject = raw.get("subject", default_subject)
+        valid_subjects = {"woman", "wagasa", "hero", "scene"} | set(GENERATORS)
+        if subject not in valid_subjects:
             raise ValueError("Unknown subject")
+        if subject == "scene" and scene_spec is None:
+            raise ValueError("subject 'scene' requires a 'scene' field")
+        if scene_spec is not None and subject != "scene":
+            raise ValueError("'scene' field requires subject 'scene'")
         stage = raw.get("stage", "paper")
         if stage not in ("paper", "floor", "sun"):
             raise ValueError("Expected stage paper, floor or sun")
@@ -144,6 +174,13 @@ class Recipe:
         light = vector(raw.get("light", cls.light), 3, -10, 10, "light")
         if math.hypot(light[0], light[2]) < 0.001:
             raise ValueError("light cannot be vertical or zero")
+        palette = colors(raw.get("palette", {}))
+        gen_params = raw.get("params", {})
+        if not isinstance(gen_params, dict):
+            raise ValueError("params must be an object")
+        resolved_dir = Path(base_dir) if base_dir is not None else None
+        if scene_spec is not None:
+            validate_scene_spec(scene_spec, palette=palette, base_dir=resolved_dir)
         return cls(
             subject=subject,
             stage=stage,
@@ -158,17 +195,35 @@ class Recipe:
             pins=pins,
             light=light,
             ink=number(raw.get("ink", 1), 0, 3, "ink"),
-            palette=colors(raw.get("palette", {})),
+            palette=palette,
             camera=camera_settings(raw.get("camera", {})),
+            scene_spec=scene_spec,
+            base_dir=resolved_dir,
+            generator_params=gen_params,
         )
 
     def scene(self):
-        from .model import woman
+        if self.subject == "scene":
+            scene = build_scene(self.scene_spec, palette=self.palette, base_dir=self.base_dir)
+            if self.stage != "paper":
+                from .stage import backdrop, studio
+
+                studio(scene, False)
+                if self.stage == "sun":
+                    backdrop(scene)
+            return scene
 
         if self.subject == "wagasa":
             from .props import standalone
 
             return standalone()
+
+        if self.subject not in ("woman", "hero"):
+            _register_builtins()
+            return GENERATORS[self.subject](self.generator_params)
+
+        from .model import woman
+
         scene = woman(
             self.nod,
             self.turn,
@@ -190,16 +245,33 @@ class Recipe:
         return scene
 
     def renderer(self):
-        return Renderer(self.scene(), ink=self.ink, light=self.light, palette=self.palette)
+        if self.subject in ("woman", "hero", "wagasa"):
+            return Renderer(self.scene(), ink=self.ink, light=self.light, palette=self.palette)
+        return Renderer(
+            self.scene(),
+            ink=self.ink,
+            light=self.light,
+            palette=self.palette,
+            shadow_center="auto",
+            shadow_extent="auto",
+        )
 
     def view(self, **overrides):
         settings = {**self.camera, **{k: v for k, v in overrides.items() if v is not None}}
         w, h = settings.pop("width", 800), settings.pop("height", 1200)
         if self.subject == "wagasa":
             center, default = (0, 399, 0), min(w / 150, h / 319)
-        else:
+        elif self.subject in ("woman", "hero"):
             center = (0, 536 - 264 * self.stature, 0)
             default = min(w / (313 * self.width), h / (591 * self.stature))
+        else:
+            if "center" not in settings or "scale" not in settings:
+                lo, hi = self.scene().bounds()
+                span = np.maximum(hi - lo, 1.0)
+                center = tuple(float(x) for x in (lo + hi) * 0.5)
+                default = min(w / (float(span[0]) * 1.25), h / (float(span[1]) * 1.25))
+            else:
+                center, default = settings["center"], settings["scale"]
         settings.setdefault("center", center)
         settings.setdefault("scale", default)
         return Camera(w, h, **settings)
