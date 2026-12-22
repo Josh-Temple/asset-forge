@@ -1,4 +1,4 @@
-"""Declarative scene graph DSL and extensible procedural generator registry."""
+"""Declarative scene graph DSL, modifiers, SDF/CAD nodes, rigging, and generator registry."""
 
 import math
 from pathlib import Path
@@ -6,7 +6,10 @@ from pathlib import Path
 from .geometry import Scene, euler
 from .io import import_mesh
 from .materials import PALETTE
+from .ops import array, extrude, lathe, mirror, subdivide
 from .render import ROOT
+from .rig import Bone, Skeleton, bind_auto, bind_parts, skin_scene
+from .sdf import build_sdf
 
 GENERATORS = {}
 
@@ -90,7 +93,7 @@ def _vec(x, length, low, high, name):
 
 def _parse_transform(raw, path):
     if raw is None:
-        return None, (0.0, 0.0, 0.0), 1.0, (0.0, 0.0, 0.0)
+        return None, (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0)
     _only(raw, ("translate", "rotate", "scale", "pivot"), f"{path}.transform")
     translate = _vec(raw.get("translate", (0, 0, 0)), 3, -100_000, 100_000, f"{path}.translate")
     pivot = _vec(raw.get("pivot", (0, 0, 0)), 3, -100_000, 100_000, f"{path}.pivot")
@@ -120,9 +123,9 @@ def _material(raw, palette, path, *, required=True):
     return mat
 
 
-def _rows(raw, min_cols, max_cols, path):
-    if not isinstance(raw, list) or len(raw) < 2:
-        raise ValueError(f"{path} must be a list of at least 2 rows")
+def _rows(raw, min_cols, max_cols, path, *, min_rows=2):
+    if not isinstance(raw, list) or len(raw) < min_rows:
+        raise ValueError(f"{path} must be a list of at least {min_rows} rows")
     cols = None
     out = []
     for i, row in enumerate(raw):
@@ -150,6 +153,44 @@ def _resolve_import_path(rel_path, base_dir):
     return target
 
 
+def _apply_modifiers(sub, modifiers, path):
+    if not modifiers:
+        return
+    if not isinstance(modifiers, list):
+        raise ValueError(f"{path}.modifiers must be a list")
+    for i, mod in enumerate(modifiers):
+        mpath = f"{path}.modifiers[{i}]"
+        if not isinstance(mod, dict) or "type" not in mod:
+            raise ValueError(f"{mpath} must be an object with 'type'")
+        mtype = mod["type"]
+        if mtype == "subdivide":
+            _only(mod, ("type", "levels"), mpath)
+            levels = _int(mod.get("levels", 1), 1, 3, f"{mpath}.levels")
+            subdivide(sub, levels=levels)
+        elif mtype == "mirror":
+            _only(mod, ("type", "axis", "pivot"), mpath)
+            axis = mod.get("axis", "x")
+            if axis not in ("x", "y", "z"):
+                raise ValueError(f"{mpath}.axis must be x, y, or z")
+            piv = _num(mod.get("pivot", 0.0), -100_000, 100_000, f"{mpath}.pivot")
+            mirror(sub, axis=axis, pivot=piv)
+        elif mtype == "array":
+            _only(mod, ("type", "count", "offset", "rotate", "scale", "pivot"), mpath)
+            count = _int(mod.get("count", 3), 1, 256, f"{mpath}.count")
+            off = _vec(mod.get("offset", (0, 0, 0)), 3, -100_000, 100_000, f"{mpath}.offset")
+            rot = _vec(mod.get("rotate", (0, 0, 0)), 3, -3600, 3600, f"{mpath}.rotate")
+            sc_raw = mod.get("scale", (1, 1, 1))
+            if type(sc_raw) in (int, float):
+                s = _num(sc_raw, 0.01, 100, f"{mpath}.scale")
+                sc = (s, s, s)
+            else:
+                sc = _vec(sc_raw, 3, 0.01, 100, f"{mpath}.scale")
+            piv = _vec(mod.get("pivot", (0, 0, 0)), 3, -100_000, 100_000, f"{mpath}.pivot")
+            array(sub, count=count, offset=off, rotate_step=rot, scale_step=sc, pivot=piv)
+        else:
+            raise ValueError(f"Unknown modifier type {mtype!r} in {mpath}")
+
+
 def _build_node(node, *, palette, base_dir, path):
     _register_builtins()
     if not isinstance(node, dict):
@@ -163,7 +204,7 @@ def _build_node(node, *, palette, base_dir, path):
     if not isinstance(name, str) or not name:
         raise ValueError(f"{path}.name must be a non-empty string")
 
-    common = {"type", "name", "visible", "transform"}
+    common = {"type", "name", "visible", "transform", "modifiers"}
     sub = Scene()
 
     if kind == "group":
@@ -243,6 +284,100 @@ def _build_node(node, *, palette, base_dir, path):
         paint = _num(node.get("paint", 1.0), 0.0, 2.0, f"{path}.paint")
         sub.path(name, mat, controls, n=n, sub=sub_div, loop=loop, twist=twist, power=power, paint=paint)
 
+    elif kind == "extrude":
+        _only(
+            node,
+            common | {"material", "profile", "depth", "bevel", "bevel_steps", "axis", "center", "cap", "paint"},
+            path,
+        )
+        mat = _material(node, palette, path)
+        profile = _rows(node.get("profile"), 2, 2, f"{path}.profile", min_rows=3)
+        depth = _num(node.get("depth", 10.0), 0.001, 100_000, f"{path}.depth")
+        bevel = _num(node.get("bevel", 0.0), 0.0, 100_000, f"{path}.bevel")
+        bevel_steps = _int(node.get("bevel_steps", 2), 1, 16, f"{path}.bevel_steps")
+        axis = node.get("axis", "z")
+        if axis not in ("x", "y", "z"):
+            raise ValueError(f"{path}.axis must be x, y, or z")
+        center = _vec(node.get("center", (0, 0, 0)), 3, -100_000, 100_000, f"{path}.center")
+        cap = _bool(node.get("cap", True), f"{path}.cap")
+        paint = _num(node.get("paint", 1.0), 0.0, 2.0, f"{path}.paint")
+        extrude(
+            sub,
+            name,
+            mat,
+            profile,
+            depth,
+            bevel=bevel,
+            bevel_steps=bevel_steps,
+            axis=axis,
+            center=center,
+            cap=cap,
+            paint=paint,
+        )
+
+    elif kind == "lathe":
+        _only(
+            node,
+            common | {"material", "profile", "segments", "angle", "axis", "center", "sub", "textile", "paint"},
+            path,
+        )
+        mat = _material(node, palette, path)
+        profile = _rows(node.get("profile"), 2, 2, f"{path}.profile", min_rows=2)
+        segments = _int(node.get("segments", 32), 3, 256, f"{path}.segments")
+        angle = _num(node.get("angle", 360.0), 1.0, 360.0, f"{path}.angle")
+        axis = node.get("axis", "y")
+        if axis not in ("x", "y", "z"):
+            raise ValueError(f"{path}.axis must be x, y, or z")
+        center = _vec(node.get("center", (0, 0, 0)), 3, -100_000, 100_000, f"{path}.center")
+        sub_div = _int(node.get("sub", 1), 1, 16, f"{path}.sub")
+        textile = _bool(node.get("textile", False), f"{path}.textile")
+        paint = _num(node.get("paint", 1.0), 0.0, 2.0, f"{path}.paint")
+        lathe(
+            sub,
+            name,
+            mat,
+            profile,
+            segments=segments,
+            angle=angle,
+            axis=axis,
+            center=center,
+            sub=sub_div,
+            textile=textile,
+            paint=paint,
+        )
+
+    elif kind == "sdf":
+        _only(
+            node,
+            common | {"material", "tree", "resolution", "bounds", "smooth_iters", "paint"},
+            path,
+        )
+        mat = _material(node, palette, path)
+        tree = node.get("tree")
+        if not isinstance(tree, dict):
+            raise ValueError(f"{path}.tree must be an SDF object")
+        resolution = _int(node.get("resolution", 36), 6, 128, f"{path}.resolution")
+        smooth_iters = _int(node.get("smooth_iters", 1), 0, 10, f"{path}.smooth_iters")
+        bounds = node.get("bounds")
+        if bounds is not None:
+            if not isinstance(bounds, list) or len(bounds) != 2:
+                raise ValueError(f"{path}.bounds must be [[x0,y0,z0],[x1,y1,z1]]")
+            bounds = (
+                _vec(bounds[0], 3, -100_000, 100_000, f"{path}.bounds[0]"),
+                _vec(bounds[1], 3, -100_000, 100_000, f"{path}.bounds[1]"),
+            )
+        paint = _num(node.get("paint", 1.0), 0.0, 2.0, f"{path}.paint")
+        build_sdf(
+            sub,
+            name,
+            mat,
+            tree,
+            resolution=resolution,
+            bounds=bounds,
+            smooth_iters=smooth_iters,
+            paint=paint,
+        )
+
     elif kind == "import":
         _only(node, common | {"path", "space", "material", "paint"}, path)
         target = _resolve_import_path(node.get("path"), base_dir)
@@ -276,36 +411,94 @@ def _build_node(node, *, palette, base_dir, path):
     else:
         raise ValueError(f"Unknown node type {kind!r} in {path}")
 
+    _apply_modifiers(sub, node.get("modifiers"), path)
+
     rot, pivot, scale, translate = _parse_transform(node.get("transform"), path)
     if (
         sub.parts
-        and (rot is not None or translate != (0.0, 0.0, 0.0) or scale != 1.0)
+        and (rot is not None or translate != (0.0, 0.0, 0.0) or scale != (1.0, 1.0, 1.0))
     ):
         sub.transform(0, rot, pivot=pivot, scale=scale, offset=translate)
     return sub
 
 
-def validate_scene_spec(spec, *, palette=PALETTE, base_dir=None):
-    """Validate a declarative scene specification without requiring rendering."""
+def _apply_rig(scene, rig_spec):
+    _only(rig_spec, ("bones", "method", "falloff", "pose", "translations", "part_map"), "scene.rig")
+    raw_bones = rig_spec.get("bones")
+    if not isinstance(raw_bones, list) or not raw_bones:
+        raise ValueError("scene.rig.bones must be a non-empty list")
+    bones = []
+    for i, b in enumerate(raw_bones):
+        bpath = f"scene.rig.bones[{i}]"
+        _only(b, ("name", "parent", "pos", "rot"), bpath)
+        bname = b.get("name")
+        if not isinstance(bname, str) or not bname:
+            raise ValueError(f"{bpath}.name must be a non-empty string")
+        parent = b.get("parent")
+        if parent is not None and not isinstance(parent, str):
+            raise ValueError(f"{bpath}.parent must be a string or null")
+        pos = _vec(b.get("pos", (0, 0, 0)), 3, -100_000, 100_000, f"{bpath}.pos")
+        rot = _vec(b.get("rot", (0, 0, 0)), 3, -3600, 3600, f"{bpath}.rot")
+        bones.append(Bone(bname, parent, pos, rot))
+    skeleton = Skeleton(bones)
+    part_map = rig_spec.get("part_map")
+    if part_map is not None:
+        if not isinstance(part_map, dict):
+            raise ValueError("scene.rig.part_map must be an object")
+        binding = bind_parts(scene, skeleton, part_map)
+    else:
+        falloff = _num(rig_spec.get("falloff", 2.5), 0.5, 12.0, "scene.rig.falloff")
+        binding = bind_auto(scene, skeleton, falloff=falloff)
+    method = rig_spec.get("method", "dqs")
+    pose = rig_spec.get("pose")
+    translations = rig_spec.get("translations")
+    if pose is not None:
+        if not isinstance(pose, dict):
+            raise ValueError("scene.rig.pose must be an object")
+        pose = {k: _vec(v, 3, -3600, 3600, f"scene.rig.pose.{k}") for k, v in pose.items()}
+    if translations is not None:
+        if not isinstance(translations, dict):
+            raise ValueError("scene.rig.translations must be an object")
+        translations = {
+            k: _vec(v, 3, -100_000, 100_000, f"scene.rig.translations.{k}")
+            for k, v in translations.items()
+        }
+    if pose or translations:
+        scene = skin_scene(scene, skeleton, binding, rotations=pose, translations=translations, method=method)
+    return scene, skeleton, binding
+
+
+def build_scene_with_rig(spec, *, palette=PALETTE, base_dir=None):
+    """Build (Scene, Skeleton | None, SkinBinding | None) from a declarative scene DSL."""
+    rig_spec = None
     if isinstance(spec, list):
         nodes = spec
     elif isinstance(spec, dict):
-        _only(spec, ("nodes",), "scene")
+        _only(spec, ("nodes", "rig"), "scene")
         nodes = spec.get("nodes")
+        rig_spec = spec.get("rig")
     else:
         raise ValueError("scene must be a list of nodes or an object with 'nodes'")
     if not isinstance(nodes, list) or not nodes:
         raise ValueError("scene.nodes must be a non-empty list")
-    # Build once to validate every node, transform, material, and import path.
     scene = Scene()
     for i, node in enumerate(nodes):
         sub = _build_node(node, palette=palette, base_dir=base_dir, path=f"scene.nodes[{i}]")
         scene.merge(sub)
     if not scene.parts:
         raise ValueError("scene produced no visible geometry")
+    if rig_spec is not None:
+        return _apply_rig(scene, rig_spec)
+    return scene, None, None
+
+
+def validate_scene_spec(spec, *, palette=PALETTE, base_dir=None):
+    """Validate a declarative scene specification without requiring rendering."""
+    scene, _, _ = build_scene_with_rig(spec, palette=palette, base_dir=base_dir)
     return scene
 
 
 def build_scene(spec, *, palette=PALETTE, base_dir=None):
     """Build a Scene from a validated declarative scene DSL."""
-    return validate_scene_spec(spec, palette=palette, base_dir=base_dir)
+    scene, _, _ = build_scene_with_rig(spec, palette=palette, base_dir=base_dir)
+    return scene

@@ -81,17 +81,19 @@ def check_gltf(path):
             index(model["images"], image["source"])
             index(model["samplers"], image["sampler"])
 
-    def read(i, kind):
+    def read(i, kind, comp_type=None, require_target=True):
         acc = index(model["accessors"], i)
         view = index(model["bufferViews"], acc["bufferView"])
         offset = view.get("byteOffset", 0)
         indices = kind == "SCALAR"
+        expected_comp = comp_type if comp_type is not None else (5125 if indices else 5126)
+        target_ok = (not require_target) or (view.get("target") == (34963 if indices else 34962))
         require(
             acc["type"] == kind
-            and acc["componentType"] == (5125 if indices else 5126)
+            and acc["componentType"] == expected_comp
             and acc.get("byteOffset", 0) == 0
             and "byteStride" not in view
-            and view["target"] == (34963 if indices else 34962)
+            and target_ok
             and "sparse" not in acc,
             "Unexpected Forge accessor format",
         )
@@ -99,9 +101,10 @@ def check_gltf(path):
             type(acc["count"]) is int and acc["count"] > 0 and type(offset) is int and offset >= 0,
             "Invalid accessor count or offset",
         )
-        arity = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[acc["type"]]
+        arity = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
+        itemsize = {5126: 4, 5125: 4, 5123: 2}[acc["componentType"]]
         count = arity * acc["count"]
-        size = count * 4
+        size = count * itemsize
         require(
             offset % 4 == 0
             and view["buffer"] == 0
@@ -109,7 +112,7 @@ def check_gltf(path):
             and view["byteLength"] == size,
             "Unaligned or truncated accessor",
         )
-        dtype = {5126: "<f4", 5125: "<u4"}[acc["componentType"]]
+        dtype = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[acc["componentType"]]
         items = np.frombuffer(data, dtype, count, offset).reshape(-1, arity)
         if "min" in acc:
             require(
@@ -124,8 +127,19 @@ def check_gltf(path):
     base = 0
     nodes = index(model["scenes"], model["scene"])["nodes"]
     require(bool(nodes), "Empty scene")
+    skins = model.get("skins", [])
+    joint_set = {j for sk in skins for j in sk.get("joints", [])}
+    for sk in skins:
+        joints = sk.get("joints", [])
+        require(bool(joints), "Empty skin")
+        for j in joints:
+            index(model["nodes"], j)
+        ibm = read(sk["inverseBindMatrices"], "MAT4", comp_type=5126, require_target=False)
+        require(len(ibm) == len(joints) and np.isfinite(ibm).all(), "Invalid inverseBindMatrices")
     for i in nodes:
         node = index(model["nodes"], i)
+        if i in joint_set and "mesh" not in node:
+            continue
         require(
             not (node.keys() & {"translation", "scale", "rotation", "matrix", "children"}),
             "Expected baked transforms",
@@ -134,10 +148,16 @@ def check_gltf(path):
         for prim in mesh["primitives"]:
             require(prim.get("mode", 4) == 4, "Expected triangle primitive")
             index(model["materials"], prim["material"])
-            att = {
-                k: read(v, "VEC2" if k == "TEXCOORD_0" else "VEC3")
-                for k, v in prim["attributes"].items()
-            }
+            att = {}
+            for k, v in prim["attributes"].items():
+                if k == "TEXCOORD_0":
+                    att[k] = read(v, "VEC2")
+                elif k == "JOINTS_0":
+                    att[k] = read(v, "VEC4", comp_type=5123)
+                elif k == "WEIGHTS_0":
+                    att[k] = read(v, "VEC4", comp_type=5126)
+                else:
+                    att[k] = read(v, "VEC3")
             p = att["POSITION"]
             f = read(prim["indices"], "SCALAR").reshape(-1, 3)
             attributes(p, att["NORMAL"], att["TEXCOORD_0"], f)
@@ -146,6 +166,17 @@ def check_gltf(path):
                 require(
                     color.shape == p.shape and color.min() >= 0 and color.max() <= 1,
                     "Invalid vertex color",
+                )
+            if "JOINTS_0" in att or "WEIGHTS_0" in att:
+                require("JOINTS_0" in att and "WEIGHTS_0" in att and skins, "Incomplete skin attributes")
+                j_arr, w_arr = att["JOINTS_0"], att["WEIGHTS_0"]
+                require(
+                    len(j_arr) == len(p)
+                    and len(w_arr) == len(p)
+                    and int(j_arr.max()) < len(skins[0]["joints"])
+                    and np.isfinite(w_arr).all()
+                    and w_arr.min() >= -1e-6,
+                    "Invalid skin weights or joint indices",
                 )
             positions.append(p)
             faces.append(f + base)
