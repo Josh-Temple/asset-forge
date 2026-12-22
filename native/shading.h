@@ -168,6 +168,11 @@ inline V shade(Material m, V pos, V n, V tangent, V view, V light, float occlusi
     case STROKE:
         c = mix(c, m.shade, .55f * (1 - lit));
         break;
+    case EMISSIVE: {
+        float core = smooth(.05f, .75f, nv);
+        c = mix(m.shade, m.base, core);
+        break;
+    }
     default:
         c = mix(m.shade, c, (.25f + .75f * lit) * (.38f + .62f * sun));
     }

@@ -16,6 +16,7 @@ class Material:
     pattern: str = "plain"
     repeat: float = 1.0
     dye: tuple = (0, 0, 0)
+    texture: str | None = None
 
     @property
     def textile(self):
@@ -29,7 +30,23 @@ class Material:
         )
 
 
-PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH = range(13)
+PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH, EMISSIVE = range(14)
+KIND_NAMES = {
+    "plain": PLAIN,
+    "skin": SKIN,
+    "face": FACE,
+    "hair": HAIR,
+    "gold": GOLD,
+    "wave": WAVE,
+    "jacquard": JACQUARD,
+    "obi": OBI,
+    "stroke": STROKE,
+    "silk": SILK,
+    "wood": WOOD,
+    "lining": LINING,
+    "wash": WASH,
+    "emissive": EMISSIVE,
+}
 MOTIFS = ("plain", "seigaiha", "asanoha")
 M = Material
 PALETTE = {

@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "light": [-0.3, -0.5, 0.8],
+  "ink": 1.0,
+  "fog": {
+    "color": [232, 190, 152],
+    "start": 280,
+    "end": 920
+  },
+  "palette": {
+    "lantern_glow": {
+      "kind": "emissive",
+      "base": [255, 228, 150],
+      "shade": [228, 118, 42],
+      "line": 0.55,
+      "group": 30,
+      "casts": false
+    },
+    "cedar_tex": {
+      "kind": "plain",
+      "base": [132, 82, 52],
+      "shade": [74, 44, 28],
+      "line": 0.85,
+      "group": 31,
+      "texture": "textures/cedar_planks.png"
+    }
+  },
+  "camera": {
+    "width": 960,
+    "height": 640,
+    "yaw": 18,
+    "pitch": -9,
+    "fov": 42,
+    "center": [0, 470, -80],
+    "distance": 460
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "box",
+        "name": "pier_deck",
+        "material": "cedar_tex",
+        "size": [220, 12, 620],
+        "center": [0, 542, -140]
+      },
+      {
+        "type": "group",
+        "name": "andon_lantern",
+        "transform": {
+          "translate": [-52, 0, 10]
+        },
+        "children": [
+          {
+            "type": "box",
+            "name": "base",
+            "material": "geta",
+            "size": [38, 10, 38],
+            "center": [0, 531, 0]
+          },
+          {
+            "type": "box",
+            "name": "paper_core",
+            "material": "lantern_glow",
+            "size": [28, 44, 28],
+            "center": [0, 504, 0]
+          },
+          {
+            "type": "box",
+            "name": "frame_fl",
+            "material": "black",
+            "size": [4, 54, 4],
+            "center": [-15, 502, 15]
+          },
+          {
+            "type": "box",
+            "name": "frame_fr",
+            "material": "black",
+            "size": [4, 54, 4],
+            "center": [15, 502, 15]
+          },
+          {
+            "type": "box",
+            "name": "frame_bl",
+            "material": "black",
+            "size": [4, 54, 4],
+            "center": [-15, 502, -15]
+          },
+          {
+            "type": "box",
+            "name": "frame_br",
+            "material": "black",
+            "size": [4, 54, 4],
+            "center": [15, 502, -15]
+          },
+          {
+            "type": "box",
+            "name": "cap",
+            "material": "geta",
+            "size": [40, 8, 40],
+            "center": [0, 474, 0]
+          }
+        ]
+      },
+      {
+        "type": "cylinder",
+        "name": "mooring_post",
+        "material": "geta",
+        "radius": 10,
+        "height": 74,
+        "center": [82, 499, 60],
+        "n": 12,
+        "modifiers": [
+          {
+            "type": "array",
+            "count": 5,
+            "offset": [0, 0, -120]
+          }
+        ]
+      },
+      {
+        "type": "box",
+        "name": "distant_shoji_wall",
+        "material": "lantern_glow",
+        "size": [140, 120, 8],
+        "center": [-20, 476, -420]
+      },
+      {
+        "type": "box",
+        "name": "distant_roof",
+        "material": "haori",
+        "size": [180, 22, 60],
+        "center": [-20, 408, -420]
+      }
+    ]
+  }
+}
