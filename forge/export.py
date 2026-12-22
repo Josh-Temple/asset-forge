@@ -1,4 +1,4 @@
-"""Static mesh interchange. No DCC, interchange library or reference images."""
+"""Static and skinned mesh interchange. No DCC, interchange library or reference images."""
 
 import json
 import re
@@ -25,9 +25,11 @@ class Mesh:
     uv: np.ndarray
     tint: np.ndarray
     indices: np.ndarray
+    joints: np.ndarray | None = None
+    weights: np.ndarray | None = None
 
 
-def convert(part, material):
+def convert(part, material, joints=None, weights=None):
     """Change handedness and remove pole degeneracies without welding UV seams."""
     v = part.vertices
     p = (v[:, :3] - (0, 536, 0)) * (METERS, -METERS, METERS)
@@ -60,6 +62,8 @@ def convert(part, material):
     idx = idx.reshape(-1, 3)
     idx[wrong] = idx[wrong, ::-1]
     tint = np.clip(v[used, 8], 0.0, 1.0) ** 2.2
+    j_used = joints[used].astype("<u2") if joints is not None else None
+    w_used = weights[used].astype("<f4") if weights is not None else None
     return Mesh(
         part.name,
         part.material,
@@ -68,14 +72,18 @@ def convert(part, material):
         uv[used].astype("<f4"),
         tint.astype("<f4"),
         idx.astype("<u4"),
+        j_used,
+        w_used,
     )
 
 
-def meshes(scene, palette):
+def meshes(scene, palette, binding=None):
     # Group repeated strand sweeps and carved decorations by part type.
     groups = {}
-    for part in scene.parts:
-        mesh = convert(part, palette[part.material])
+    for idx, part in enumerate(scene.parts):
+        j = binding.joints[idx] if binding is not None else None
+        w = binding.weights[idx] if binding is not None else None
+        mesh = convert(part, palette[part.material], j, w)
         if mesh is not None:
             groups.setdefault((mesh.name, mesh.material), []).append(mesh)
     result = []
@@ -85,6 +93,16 @@ def meshes(scene, palette):
         for m in items:
             faces.append(m.indices + offset)
             offset += len(m.positions)
+        j_all = (
+            np.concatenate([m.joints for m in items])
+            if all(m.joints is not None for m in items)
+            else None
+        )
+        w_all = (
+            np.concatenate([m.weights for m in items])
+            if all(m.weights is not None for m in items)
+            else None
+        )
         result.append(
             Mesh(
                 name,
@@ -94,6 +112,8 @@ def meshes(scene, palette):
                     for field in ("positions", "normals", "uv", "tint")
                 ),
                 np.vstack(faces),
+                j_all,
+                w_all,
             )
         )
     if not result:
@@ -143,7 +163,11 @@ def write_obj(stem, items, palette, maps):
     return path
 
 
-def write_gltf(stem, items, palette, maps):
+def _forge_to_gltf_pos(p):
+    return np.array([p[0] * METERS, -(p[1] - 536.0) * METERS, p[2] * METERS], dtype=np.float64)
+
+
+def write_gltf(stem, items, palette, maps, *, skeleton=None):
     path = stem.with_suffix(".gltf")
     binary = stem.with_suffix(".bin")
     model = {
@@ -185,24 +209,33 @@ def write_gltf(stem, items, palette, maps):
     names = list(palette)
     data = bytearray()
 
-    def put(a, *, bounds=False, indices=False):
-        a = np.ascontiguousarray(a, dtype="<u4" if indices else "<f4")
+    def put(a, *, bounds=False, indices=False, comp_type=None, acc_type=None, target=None):
+        if len(data) % 4:
+            data.extend(b"\x00" * (4 - len(data) % 4))
+        if comp_type == 5123:
+            a = np.ascontiguousarray(a, dtype="<u2")
+        elif indices or comp_type == 5125:
+            a = np.ascontiguousarray(a, dtype="<u4")
+        else:
+            a = np.ascontiguousarray(a, dtype="<f4")
         if not np.isfinite(a).all():
             raise ValueError("Non-finite values in mesh")
         i = len(model["accessors"])
-        model["bufferViews"].append(
-            {
-                "buffer": 0,
-                "byteOffset": len(data),
-                "byteLength": a.nbytes,
-                "target": 34963 if indices else 34962,
-            }
-        )
+        bv = {
+            "buffer": 0,
+            "byteOffset": len(data),
+            "byteLength": a.nbytes,
+        }
+        if target is not None:
+            bv["target"] = target
+        elif comp_type is None:
+            bv["target"] = 34963 if indices else 34962
+        model["bufferViews"].append(bv)
         acc = {
             "bufferView": i,
-            "componentType": 5125 if indices else 5126,
+            "componentType": comp_type if comp_type is not None else (5125 if indices else 5126),
             "count": len(a),
-            "type": "SCALAR" if indices else f"VEC{a.shape[1]}",
+            "type": acc_type or ("SCALAR" if indices else f"VEC{a.shape[1]}"),
         }
         if bounds:
             acc.update(min=a.min(axis=0).tolist(), max=a.max(axis=0).tolist())
@@ -210,6 +243,7 @@ def write_gltf(stem, items, palette, maps):
         data.extend(a.tobytes())
         return i
 
+    skinned = skeleton is not None and all(m.joints is not None and m.weights is not None for m in items)
     for i, m in enumerate(items):
         attrib = {
             "POSITION": put(m.positions, bounds=True),
@@ -218,25 +252,59 @@ def write_gltf(stem, items, palette, maps):
         }
         if not np.all(m.tint == 1.0):
             attrib["COLOR_0"] = put(np.repeat(m.tint[:, None], 3, axis=1))
+        if skinned:
+            attrib["JOINTS_0"] = put(m.joints, comp_type=5123, acc_type="VEC4", target=34962)
+            attrib["WEIGHTS_0"] = put(m.weights, comp_type=5126, acc_type="VEC4", target=34962)
         primitive = {
             "attributes": attrib,
             "indices": put(m.indices.ravel(), indices=True),
             "material": names.index(m.material),
         }
         model["meshes"].append({"name": m.name, "primitives": [primitive]})
-        model["nodes"].append({"name": f"{i:03} {m.name}", "mesh": i})
+        node = {"name": f"{i:03} {m.name}", "mesh": i}
+        if skinned:
+            node["skin"] = 0
+        model["nodes"].append(node)
+
+    if skinned:
+        joint_base = len(model["nodes"])
+        joint_indices = list(range(joint_base, joint_base + len(skeleton.bones)))
+        world_gltf = [_forge_to_gltf_pos(skeleton.rest_world[i, :3, 3]) for i in range(len(skeleton.bones))]
+        children_map = [[] for _ in skeleton.bones]
+        roots = []
+        for i, p in enumerate(skeleton.parents):
+            if p < 0:
+                roots.append(joint_base + i)
+            else:
+                children_map[p].append(joint_base + i)
+        ibms = np.zeros((len(skeleton.bones), 16), dtype=np.float32)
+        for i, b in enumerate(skeleton.bones):
+            p = skeleton.parents[i]
+            t = world_gltf[i] if p < 0 else (world_gltf[i] - world_gltf[p])
+            jnode = {"name": b.name, "translation": [float(x) for x in t]}
+            if children_map[i]:
+                jnode["children"] = children_map[i]
+            model["nodes"].append(jnode)
+            # Column-major inverse bind matrix (pure translation inverse in glTF rest space).
+            ibm = np.eye(4, dtype=np.float32)
+            ibm[:3, 3] = -world_gltf[i].astype(np.float32)
+            ibms[i] = ibm.T.ravel()
+        ibm_acc = put(ibms, comp_type=5126, acc_type="MAT4")
+        model["skins"] = [{"name": "skeleton", "joints": joint_indices, "inverseBindMatrices": ibm_acc}]
+        model["scenes"][0]["nodes"].extend(roots)
+
     model["buffers"] = [{"uri": quote(binary.name), "byteLength": len(data)}]
     binary.write_bytes(data)
     path.write_text(json.dumps(model, indent=2, allow_nan=False) + "\n", encoding="utf8")
     return path
 
 
-def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE):
+def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE, skeleton=None, binding=None):
     if fmt not in ("both", "obj", "gltf") or not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("Expected format obj, gltf or both and a portable asset name")
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
-    items = meshes(scene, palette)
+    items = meshes(scene, palette, binding=binding)
     mats = {m.material: palette[m.material] for m in items}
     maps = {}
     for key, mat in mats.items():
@@ -247,13 +315,15 @@ def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE):
         maps[key] = f"{name}_{key}.png"
         albedo(mat).save(folder / maps[key])
     files = []
-    for ext, writer in [("obj", write_obj), ("gltf", write_gltf)]:
-        if fmt in ("both", ext):
-            files.append(str(writer(folder / name, items, mats, maps)))
+    if fmt in ("both", "obj"):
+        files.append(str(write_obj(folder / name, items, mats, maps)))
+    if fmt in ("both", "gltf"):
+        files.append(str(write_gltf(folder / name, items, mats, maps, skeleton=skeleton)))
     return dict(
         paths=files,
         parts=len(items),
         vertices=sum(len(m.positions) for m in items),
         triangles=sum(len(m.indices) for m in items),
         units="m",
+        skinned=bool(skeleton is not None and binding is not None),
     )

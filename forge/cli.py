@@ -217,14 +217,24 @@ def run(args):
             args.duo,
         )
     if task == "export":
+        from .dsl import build_scene_with_rig
         from .export import export
 
+        skeleton = binding = None
+        if recipe.subject == "scene":
+            scene, skeleton, binding = build_scene_with_rig(
+                recipe.scene_spec, palette=recipe.palette, base_dir=recipe.base_dir
+            )
+        else:
+            scene = recipe.scene()
         result = export(
-            recipe.scene(),
+            scene,
             out,
             name=args.name or recipe.subject,
             fmt=args.format,
             palette=recipe.palette,
+            skeleton=skeleton,
+            binding=binding,
         )
         if args.check:
             from .check import verify
