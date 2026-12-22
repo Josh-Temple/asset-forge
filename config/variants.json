@@ -1,0 +1,15 @@
+{
+  "base": "woman.json",
+  "task": "render",
+  "variants": {
+    "vermilion": {"pose": {"nod": 7, "turn": -17}, "camera": {"yaw": 18}},
+    "plum": {
+      "pose": {"nod": 4, "turn": 6},
+      "camera": {"yaw": -35},
+      "palette": {
+        "haori": {"base": [82, 32, 40], "shade": [31, 14, 20], "pattern": "asanoha", "dye": [143, 84, 58]},
+        "lapel": {"base": [54, 25, 33], "pattern": "plain"}
+      }
+    }
+  }
+}

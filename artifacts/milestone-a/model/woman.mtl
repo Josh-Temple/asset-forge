@@ -1,0 +1,213 @@
+newmtl face
+Kd 1 0.55834 0.323143
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl white
+Kd 1 0.760525 0.539479
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl iris
+Kd 0.0781874 0.0193824 0.00699541
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl ink
+Kd 0.0159963 0.00651209 0.00439144
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl glint
+Kd 1 0.871367 0.552011
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl ochre
+Kd 0.434154 0.0975873 0.0331048
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl umber
+Kd 0.141263 0.0356013 0.0137021
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl lip_dark
+Kd 0.270498 0.021219 0.00856813
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl skin
+Kd 0.982251 0.539479 0.304987
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl blush
+Kd 0.887923 0.291771 0.144128
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl lip
+Kd 0.533276 0.0451862 0.0159963
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl hair
+Kd 0.017642 0.00913406 0.00651209
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl raven
+Kd 0.0109601 0.00651209 0.00560539
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl lower
+Kd 0.0168074 0.00856813 0.00651209
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl mage
+Kd 0.0152085 0.00802319 0.00604883
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl red
+Kd 0.381326 0.031896 0.0137021
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl wing
+Kd 0.0193824 0.00972122 0.00802319
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl wisp
+Kd 0.0144438 0.00699541 0.00560539
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl dark_red
+Kd 0.130136 0.0144438 0.00749903
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl gold
+Kd 0.814847 0.287441 0.043735
+Ks 0.49 0.49 0.49
+Ns 30
+illum 2
+
+newmtl brass
+Kd 0.552011 0.155926 0.0262412
+Ks 0.49 0.49 0.49
+Ns 30
+illum 2
+
+newmtl gilt
+Kd 0.775822 0.262251 0.043735
+Ks 0.49 0.49 0.49
+Ns 30
+illum 2
+
+newmtl tooth
+Kd 0.491021 0.132868 0.0221739
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl haori
+Kd 1 1 1
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+map_Kd woman_haori.png
+
+newmtl kimono
+Kd 1 1 1
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+map_Kd woman_kimono.png
+
+newmtl black
+Kd 0.0103298 0.00699541 0.00560539
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl collar
+Kd 1 0.708376 0.473531
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl lapel
+Kd 1 1 1
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+map_Kd woman_lapel.png
+
+newmtl obi
+Kd 1 1 1
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+map_Kd woman_obi.png
+
+newmtl scarlet
+Kd 0.597202 0.0497066 0.0168074
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl fold
+Kd 0.0116122 0.00699541 0.00560539
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl nail
+Kd 0.991102 0.610496 0.351533
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl geta
+Kd 0.0423114 0.0185002 0.0116122
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl bamboo
+Kd 0.138432 0.0343398 0.0109601
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2
+
+newmtl rim
+Kd 0.62396 0.246201 0.0953075
+Ks 0.03 0.03 0.03
+Ns 30
+illum 2

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "subject": "woman",
+  "pose": {"nod": 0, "turn": 0},
+  "shape": {"width": 1, "stature": 1, "head": 1, "pins": true},
+  "light": [-0.09, -0.46, 0.91],
+  "ink": 1.0
+}

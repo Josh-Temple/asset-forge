@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "subject": "hero",
+  "stage": "sun",
+  "pose": {"nod": 29, "turn": 75, "twist": -15, "blink": 0.12, "gaze": [-0.06, 0.62]},
+  "camera": {"width": 1440, "height": 2160, "yaw": 16, "pitch": -2, "center": [-16, 271, 0]},
+  "light": [0.47, -0.83, 0.92],
+  "ink": 1.05
+}
