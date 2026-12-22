@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "subject": "woman",
+  "shape": {"stature": 0.97, "head": 1.03, "width": 0.98, "pins": false},
+  "pose": {"turn": 11, "nod": 4},
+  "camera": {"width": 800, "height": 1200, "yaw": -22},
+  "palette": {
+    "kimono": {"base": [179, 198, 198], "shade": [69, 83, 99], "pattern": "asanoha", "dye": [72, 99, 111], "repeat": 34},
+    "haori": {"base": [44, 52, 62], "shade": [16, 19, 27], "dye": [98, 124, 131]},
+    "lapel": {"base": [31, 37, 48], "shade": [18, 19, 26], "pattern": "plain"},
+    "obi": {"base": [114, 50, 38], "shade": [58, 26, 18], "dye": [204, 135, 64]}
+  }
+}

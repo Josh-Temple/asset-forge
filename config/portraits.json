@@ -1,0 +1,125 @@
+{
+  "base": {
+    "version": 1,
+    "subject": "woman",
+    "camera": {
+      "width": 600,
+      "height": 600,
+      "scale": 4.02,
+      "center": [
+        0,
+        65,
+        -8
+      ]
+    }
+  },
+  "task": "render",
+  "variants": {
+    "calm": {
+      "pose": {
+        "turn": 8,
+        "twist": 5,
+        "gaze": [
+          -0.32,
+          0.18
+        ]
+      },
+      "camera": {
+        "shift": [
+          13,
+          -7
+        ]
+      }
+    },
+    "bow": {
+      "pose": {
+        "nod": -12,
+        "blink": 1,
+        "turn": -19,
+        "twist": -6
+      },
+      "camera": {
+        "pitch": -8,
+        "shift": [
+          -32,
+          3
+        ]
+      }
+    },
+    "glance": {
+      "pose": {
+        "turn": 61,
+        "nod": 15,
+        "blink": 0.08,
+        "gaze": [
+          -0.5,
+          0.2
+        ]
+      },
+      "camera": {
+        "yaw": 23,
+        "pitch": 3,
+        "shift": [
+          57,
+          -17
+        ]
+      }
+    },
+    "profile": {
+      "pose": {
+        "turn": -47,
+        "nod": 22,
+        "blink": 0.32
+      },
+      "camera": {
+        "yaw": 23,
+        "pitch": 1,
+        "shift": [
+          -57,
+          -17
+        ]
+      }
+    },
+    "nape": {
+      "pose": {
+        "turn": -24,
+        "nod": 3
+      },
+      "camera": {
+        "yaw": -162,
+        "pitch": -5,
+        "shift": [
+          59,
+          -10
+        ]
+      }
+    },
+    "sun": {
+      "subject": "hero",
+      "stage": "sun",
+      "pose": {
+        "turn": 75,
+        "twist": -15,
+        "nod": 29,
+        "blink": 0.1,
+        "gaze": [
+          -0.09,
+          0.55
+        ]
+      },
+      "camera": {
+        "yaw": 16,
+        "pitch": 1,
+        "shift": [
+          59,
+          -23
+        ]
+      },
+      "light": [
+        0.47,
+        -0.83,
+        0.92
+      ]
+    }
+  }
+}

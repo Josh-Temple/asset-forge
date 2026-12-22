@@ -1,0 +1,9 @@
+{
+  "base":"woman.json",
+  "task":"score",
+  "variants":{
+    "baseline": {},
+    "less_ink": {"ink":0.86},
+    "plain_coat": {"palette":{"haori":{"pattern":"plain"},"lapel":{"pattern":"plain"}}}
+  }
+}

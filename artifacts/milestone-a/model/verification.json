@@ -1,0 +1,46 @@
+{
+  "paths": [
+    "artifacts/milestone-a/model/woman.obj",
+    "artifacts/milestone-a/model/woman.gltf"
+  ],
+  "parts": 121,
+  "vertices": 193115,
+  "triangles": 367002,
+  "units": "m",
+  "verified": {
+    "obj": {
+      "vertices": 193115,
+      "triangles": 367002,
+      "bounds": [
+        [
+          -0.33149591088294983,
+          -0.0,
+          -0.2207999974489212
+        ],
+        [
+          0.33149591088294983,
+          1.6928000450134277,
+          0.23356594145298004
+        ]
+      ],
+      "geometry_sha256": "4bffb6ee9f02c05147a433931730ea78f17dc7398b020ae7dfed96c67262623f"
+    },
+    "gltf": {
+      "vertices": 193115,
+      "triangles": 367002,
+      "bounds": [
+        [
+          -0.33149591088294983,
+          -0.0,
+          -0.2207999974489212
+        ],
+        [
+          0.33149591088294983,
+          1.6928000450134277,
+          0.23356594145298004
+        ]
+      ],
+      "geometry_sha256": "4bffb6ee9f02c05147a433931730ea78f17dc7398b020ae7dfed96c67262623f"
+    }
+  }
+}
