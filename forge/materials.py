@@ -17,6 +17,7 @@ class Material:
     repeat: float = 1.0
     dye: tuple = (0, 0, 0)
     texture: str | None = None
+    alpha: float = 1.0
 
     @property
     def textile(self):
@@ -30,7 +31,23 @@ class Material:
         )
 
 
-PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH, EMISSIVE = range(14)
+(
+    PLAIN,
+    SKIN,
+    FACE,
+    HAIR,
+    GOLD,
+    WAVE,
+    JACQUARD,
+    OBI,
+    STROKE,
+    SILK,
+    WOOD,
+    LINING,
+    WASH,
+    EMISSIVE,
+    WATER,
+) = range(15)
 KIND_NAMES = {
     "plain": PLAIN,
     "skin": SKIN,
@@ -46,6 +63,7 @@ KIND_NAMES = {
     "lining": LINING,
     "wash": WASH,
     "emissive": EMISSIVE,
+    "water": WATER,
 }
 MOTIFS = ("plain", "seigaiha", "asanoha")
 M = Material
@@ -135,6 +153,7 @@ def table(palette):
                 MOTIFS.index(m.pattern),
                 m.repeat,
                 *m.dye,
+                m.alpha,
             )
             for m in palette.values()
         ],

@@ -277,6 +277,8 @@ def animate_clip(
             shadow_extent="auto",
             fog=recipe.fog,
             base_dir=recipe.base_dir,
+            lights=recipe.lights,
+            post=recipe.post,
         )
 
     def render_frame(index):
@@ -301,6 +303,8 @@ def animate_clip(
                 shadow_extent="auto",
                 fog=recipe.fog,
                 base_dir=recipe.base_dir,
+                lights=recipe.lights,
+                post=recipe.post,
             )
             return rend.draw(cam, ss, shadow).beauty
         return static_renderer.draw(cam, ss, shadow).beauty

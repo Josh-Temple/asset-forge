@@ -17,9 +17,9 @@ Target state: Evolve `Josh-Temple/asset-forge` into a production-ready, AI-agent
 | Phase 1 | Perspective Camera, OBJ/glTF/GLB Import, Declarative Scene DSL | `[x] DONE` | #3 (`8919298`) | Merged |
 | Phase 2 | CAD/Mesh Ops, Loop Subdiv, SDF Surface Nets, Rigging/Skinning/Morphs, Skinned glTF | `[x] DONE` | #4 (`47b38ea`) | Merged |
 | Phase 3 | Data-Driven Materials, Image Textures, Emissive, Distance Fog, Reference-Free QA | `[x] DONE` | #5 (`21412fe`) | Merged |
-| Phase 4 | Animation Timeline, 2-Bone IK, Spring Secondary Motion & glTF Animation Export | `[x] DONE` | local `feat/phase4-animation-ik` | 54/54 tests passing (awaiting push/PR approval) |
-| **Phase 5** | **Point/Spot Lights, Alpha Transparency, Planar Water Reflections & NPR Post-Processing** | `[ ] TODO` | — | Next up |
-| **Phase 6** | **Auto-UV Unwrapping, QEM Mesh Decimation (LOD) & Sharp-Edge SDF (Dual Contouring)** | `[ ] TODO` | — | Independent / after Phase 5 |
+| Phase 4 | Animation Timeline, 2-Bone IK, Spring Secondary Motion & glTF Animation Export | `[x] DONE` | #8 (`616ae77`) | Merged |
+| Phase 5 | Point/Spot Lights, Alpha Transparency, Planar Water Reflections & NPR Post-Processing | `[x] DONE` | local `feat/phase5-lighting-water-post` | 59/59 tests passing (awaiting push/PR approval) |
+| **Phase 6** | **Auto-UV Unwrapping, QEM Mesh Decimation (LOD) & Sharp-Edge SDF (Dual Contouring)** | `[ ] TODO` | — | Next up |
 | **Phase 7** | **Procedural Asset Library, Interactive HTML/Three.js Viewer & End-to-End Showcase** | `[ ] TODO` | — | Final integration & docs |
 
 ---
@@ -80,3 +80,4 @@ Target state: Evolve `Josh-Temple/asset-forge` into a production-ready, AI-agent
 
 - **2026-12-22**: Initialized Phase 4–7 roadmap after merging PR #5 (`21412fe`, 47/47 tests passing).
 - **2026-12-22 (Run 1)**: Completed Phase 4 (`forge/anim.py`, quaternion/scale rig support, glTF 2.0 `animations` + morph targets export & `check_gltf` validation, `animate` CLI + `config/phase4_demo.json`, `bind_parts` sub-part prefix fix caught via visual contact sheet QA). 54/54 tests passing.
+- **2026-12-22 (Run 2)**: Completed Phase 5 (`render_v2` local point/spot NPR lights, back-to-front sorted alpha transparency, half-res mirrored planar water reflections with ripple distortion, deterministic CPU `forge/post.py` bloom/ink-bleed/grade/washi-grain/vignette, `config/phase5_demo.json`, `tests/test_phase5.py`). 59/59 tests passing (Milestone A preserved); visual QA caught empty-background bloom leak & shoji blowout, both fixed and verified.

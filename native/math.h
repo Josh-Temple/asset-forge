@@ -53,11 +53,22 @@ struct Material {
     V base, shade;
     float kind, group, line, casts, pattern, repeat;
     V dye;
+    float alpha;
 };
-static_assert(sizeof(Material) == 15 * sizeof(float) && sizeof(Vertex) == 12 * sizeof(float) &&
-              sizeof(Face) == 4 * sizeof(int32_t));
+struct LocalLight {
+    V pos;
+    V color;
+    V dir;
+    float intensity;
+    float radius;
+    float cos_inner;
+    float cos_outer;
+};
+static_assert(sizeof(Material) == 16 * sizeof(float) && sizeof(Vertex) == 12 * sizeof(float) &&
+              sizeof(Face) == 4 * sizeof(int32_t) && sizeof(LocalLight) == 13 * sizeof(float));
 enum Kind {
-    PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH, EMISSIVE
+    PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH, EMISSIVE,
+    WATER
 };
 struct TexInfo {
     int offset, w, h;

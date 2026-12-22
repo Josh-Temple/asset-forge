@@ -60,7 +60,6 @@ inline V shade(Material m, V pos, V n, V tangent, V view, V light, float occlusi
     }
     case SKIN:
         if (pos.y < 122.f) {
-            // Reflected light on the nape. Retain the stronger front cast.
             float bounce = smooth(.64f, -.32f, n.z);
             sun = mix(sun, 1.f, .48f * bounce);
         }
@@ -71,10 +70,7 @@ inline V shade(Material m, V pos, V n, V tangent, V view, V light, float occlusi
         }
         break;
     case HAIR: {
-        // Two longitudinal specular lobes, interrupted by fine streaks.
         V fiber = unit(tangent - n * dot(tangent, n));
-        // Runs of neighboring fibers share brush pressure and break up
-        // into sharp tapered flecks. Oiled wings carry a transverse sheen.
         int group = int(m.group);
         float strand = u * (group == 14 ? 219 : 314);
         float fine = value(strand, 3.4f * v);
@@ -93,14 +89,11 @@ inline V shade(Material m, V pos, V n, V tangent, V view, V light, float occlusi
             phase -= .064f * transverse;
             float flip = value(7.f * u, 2.f * v) - .5f;
             phase += .073f * flip;
-            // Follow a broad secondary burnish down to the folded ends.
             glossy += reflect * (1.07f * std::exp(-sq((phase - .553f) * 31.f)) +
                                  .32f * std::exp(-sq((phase - .751f) * 52.f)) +
                                  .47f * std::exp(-sq((phase - .288f) * 58.f)));
         } else if (group == 15) {
             phase += .018f * std::cos(longitude) - .08f * sq(transverse);
-            // The side of the chignon carries a single, sloping lobe.
-            // Its crest lies further along the fibers toward the back.
             float side = smooth(.42f, .98f, std::abs(transverse));
             glossy += side * reflect * 1.02f *
                       std::exp(-sq((phase - .31f + .18f * std::cos(longitude)) * 36.f));
@@ -173,10 +166,46 @@ inline V shade(Material m, V pos, V n, V tangent, V view, V light, float occlusi
         c = mix(m.shade, m.base, core);
         break;
     }
+    case WATER: {
+        float rip1 = value(pos.x * .06f, pos.z * .24f);
+        float rip2 = value(pos.x * .14f + 5.1f, pos.z * .38f + 2.3f);
+        float glint = smooth(.72f, .92f, .6f * rip1 + .4f * rip2);
+        c = mix(m.shade, m.base, .35f + .45f * rip1 + .2f * lit);
+        c = mix(c, V{245, 240, 226}, glint * .38f);
+        break;
+    }
     default:
         c = mix(m.shade, c, (.25f + .75f * lit) * (.38f + .62f * sun));
     }
     return c * paint;
+}
+
+inline V apply_local_lights(V c, Material m, V pos, V n, const LocalLight *lights, int n_lights) {
+    if (!lights || n_lights <= 0 || int(m.kind) == EMISSIVE || int(m.kind) == WASH)
+        return c;
+    V albedo = m.base * (1.f / 255.f);
+    V tint = V{.35f, .35f, .35f} + albedo * .65f;
+    for (int i = 0; i < n_lights; i++) {
+        const LocalLight &lt = lights[i];
+        V diff = lt.pos - pos;
+        float d2 = dot(diff, diff);
+        if (d2 >= lt.radius * lt.radius || d2 < 1.e-8f)
+            continue;
+        float d = std::sqrt(d2);
+        V ldir = diff * (1.f / d);
+        float att = sq(1.f - d / lt.radius);
+        if (lt.cos_outer > -1.5f) {
+            float cos_ang = dot(ldir * (-1.f), lt.dir);
+            att *= smooth(lt.cos_outer, lt.cos_inner, cos_ang);
+        }
+        if (att <= 1.e-5f)
+            continue;
+        float ndl = max(0.f, dot(n, ldir));
+        // Stylized two-band NPR cel illumination from local point/spot lights.
+        float band = .32f * smooth(.02f, .22f, ndl) + .68f * smooth(.36f, .54f, ndl);
+        c = c + lt.color * tint * (att * band * lt.intensity);
+    }
+    return c;
 }
 
 inline V paper(float x, float y) {
