@@ -1,0 +1,592 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "light": [
+    -0.35,
+    -0.58,
+    0.73
+  ],
+  "palette": {
+    "pier_wood": {
+      "base": [
+        112,
+        78,
+        56
+      ],
+      "shade": [
+        50,
+        34,
+        28
+      ],
+      "kind": "wood",
+      "line": 0.85
+    },
+    "piling_dark": {
+      "base": [
+        72,
+        50,
+        38
+      ],
+      "shade": [
+        32,
+        22,
+        20
+      ],
+      "kind": "wood",
+      "line": 0.8
+    },
+    "lantern_paper": {
+      "base": [
+        255,
+        226,
+        148
+      ],
+      "shade": [
+        248,
+        168,
+        78
+      ],
+      "kind": "emissive",
+      "line": 0.45,
+      "casts": false
+    },
+    "shoji_paper": {
+      "base": [
+        232,
+        214,
+        178
+      ],
+      "shade": [
+        168,
+        146,
+        118
+      ],
+      "kind": "plain",
+      "alpha": 0.52,
+      "line": 0.55,
+      "casts": false
+    },
+    "vermilion_post": {
+      "base": [
+        196,
+        52,
+        38
+      ],
+      "shade": [
+        104,
+        26,
+        22
+      ],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "canal_water": {
+      "base": [
+        40,
+        68,
+        98
+      ],
+      "shade": [
+        20,
+        34,
+        56
+      ],
+      "kind": "water",
+      "alpha": 0.88,
+      "line": 0.0,
+      "casts": false
+    },
+    "roof_tile": {
+      "base": [
+        68,
+        76,
+        92
+      ],
+      "shade": [
+        34,
+        40,
+        52
+      ],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "pine_foliage": {
+      "base": [
+        52,
+        92,
+        68
+      ],
+      "shade": [
+        24,
+        48,
+        38
+      ],
+      "kind": "plain",
+      "line": 0.8
+    },
+    "stone_rock": {
+      "base": [
+        108,
+        112,
+        118
+      ],
+      "shade": [
+        56,
+        60,
+        68
+      ],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "twilight_sky": {
+      "base": [
+        30,
+        38,
+        66
+      ],
+      "shade": [
+        22,
+        28,
+        50
+      ],
+      "kind": "emissive",
+      "line": 0.0,
+      "casts": false
+    },
+    "traveler_robe": {
+      "base": [
+        62,
+        82,
+        118
+      ],
+      "shade": [
+        32,
+        44,
+        68
+      ],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "traveler_obi": {
+      "base": [
+        188,
+        134,
+        62
+      ],
+      "shade": [
+        112,
+        74,
+        34
+      ],
+      "kind": "plain",
+      "line": 0.8
+    }
+  },
+  "camera": {
+    "width": 800,
+    "height": 480,
+    "fov": 40,
+    "distance": 560,
+    "yaw": -16,
+    "pitch": -14,
+    "center": [
+      -15,
+      455,
+      -10
+    ]
+  },
+  "fog": {
+    "color": [
+      38,
+      46,
+      74
+    ],
+    "start": 440,
+    "end": 1250
+  },
+  "lights": [
+    {
+      "type": "point",
+      "pos": [
+        -22,
+        398,
+        44
+      ],
+      "color": [
+        255,
+        186,
+        92
+      ],
+      "intensity": 1.35,
+      "radius": 260
+    },
+    {
+      "type": "point",
+      "pos": [
+        -120,
+        445,
+        -24
+      ],
+      "color": [
+        255,
+        196,
+        112
+      ],
+      "intensity": 0.95,
+      "radius": 180
+    },
+    {
+      "type": "spot",
+      "pos": [
+        150,
+        260,
+        170
+      ],
+      "dir": [
+        -0.42,
+        0.78,
+        -0.46
+      ],
+      "color": [
+        132,
+        182,
+        248
+      ],
+      "intensity": 0.75,
+      "radius": 520,
+      "inner_angle": 20,
+      "outer_angle": 42
+    }
+  ],
+  "post": {
+    "bloom": {
+      "strength": 0.72,
+      "threshold": 0.74,
+      "radius": 8.0,
+      "tint": [
+        1.0,
+        0.88,
+        0.68
+      ]
+    },
+    "ink_bleed": {
+      "strength": 0.14,
+      "radius": 1.0
+    },
+    "paper_grain": {
+      "strength": 0.11,
+      "scale": 1.2
+    },
+    "vignette": {
+      "strength": 0.3,
+      "softness": 0.5
+    },
+    "grade": {
+      "exposure": 1.04,
+      "contrast": 1.06,
+      "saturation": 1.08,
+      "tint": [
+        1.0,
+        0.98,
+        0.96
+      ]
+    }
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "box",
+        "name": "sky_back",
+        "material": "twilight_sky",
+        "size": [
+          1800,
+          760,
+          4
+        ],
+        "center": [
+          0,
+          220,
+          -420
+        ]
+      },
+      {
+        "type": "box",
+        "name": "sky_right",
+        "material": "twilight_sky",
+        "size": [
+          4,
+          760,
+          1500
+        ],
+        "center": [
+          540,
+          220,
+          -60
+        ]
+      },
+      {
+        "type": "box",
+        "name": "water_surface",
+        "material": "canal_water",
+        "size": [
+          1100,
+          2,
+          780
+        ],
+        "center": [
+          0,
+          522,
+          -40
+        ]
+      },
+      {
+        "type": "generator",
+        "name": "pavilion",
+        "use": "arch_building",
+        "params": {
+          "width": 132,
+          "depth": 94,
+          "wall_height": 76
+        },
+        "transform": {
+          "translate": [
+            -120,
+            488,
+            -26
+          ]
+        }
+      },
+      {
+        "type": "generator",
+        "name": "bridge",
+        "use": "wooden_bridge",
+        "params": {
+          "length": 215,
+          "width": 76,
+          "arch": 16,
+          "planks": 12
+        },
+        "transform": {
+          "translate": [
+            52,
+            492,
+            10
+          ]
+        }
+      },
+      {
+        "type": "generator",
+        "name": "pier_lantern",
+        "use": "lantern",
+        "params": {
+          "post_height": 72,
+          "globe_radius": 13
+        },
+        "transform": {
+          "translate": [
+            -22,
+            488,
+            44
+          ]
+        }
+      },
+      {
+        "type": "generator",
+        "name": "shore_rocks",
+        "use": "rock_cluster",
+        "params": {
+          "scale": 1.6,
+          "resolution": 18,
+          "material": "stone_rock",
+          "auto_uv": true
+        },
+        "modifiers": [
+          {
+            "type": "lod",
+            "ratio": 0.65
+          }
+        ],
+        "transform": {
+          "translate": [
+            -218,
+            524,
+            -64
+          ]
+        }
+      },
+      {
+        "type": "generator",
+        "name": "shore_pine",
+        "use": "stylized_tree",
+        "params": {
+          "height": 135,
+          "canopy_radius": 44,
+          "tiers": 3
+        },
+        "transform": {
+          "translate": [
+            -224,
+            506,
+            -68
+          ]
+        }
+      },
+      {
+        "type": "generator",
+        "name": "traveler",
+        "use": "stylized_humanoid",
+        "params": {
+          "height": 96,
+          "body_material": "traveler_robe",
+          "accent_material": "traveler_obi"
+        },
+        "transform": {
+          "translate": [
+            48,
+            476,
+            10
+          ]
+        }
+      }
+    ],
+    "rig": {
+      "method": "dqs",
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "pos": [
+            48,
+            429,
+            10
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "root",
+          "pos": [
+            48,
+            413,
+            10
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "spine",
+          "pos": [
+            48,
+            395,
+            10
+          ]
+        },
+        {
+          "name": "arm_r",
+          "parent": "spine",
+          "pos": [
+            59,
+            401,
+            10
+          ]
+        },
+        {
+          "name": "forearm_r",
+          "parent": "arm_r",
+          "pos": [
+            69,
+            415,
+            10
+          ]
+        },
+        {
+          "name": "hand_r",
+          "parent": "forearm_r",
+          "pos": [
+            76,
+            427,
+            10
+          ]
+        }
+      ],
+      "part_map": {
+        "traveler_root": "root",
+        "traveler_spine": "spine",
+        "traveler_head": "head",
+        "traveler_arm_r": "arm_r",
+        "traveler_forearm_r": "forearm_r",
+        "traveler_hand_r": "hand_r"
+      }
+    }
+  },
+  "animation": {
+    "fps": 12,
+    "duration": 1.2,
+    "loop": false,
+    "tracks": [
+      {
+        "target": "head",
+        "path": "rotation",
+        "interpolation": "CUBIC",
+        "times": [
+          0.0,
+          0.6,
+          1.2
+        ],
+        "values": [
+          [
+            0,
+            -8,
+            0
+          ],
+          [
+            4,
+            10,
+            0
+          ],
+          [
+            0,
+            -8,
+            0
+          ]
+        ]
+      }
+    ],
+    "ik": [
+      {
+        "upper": "arm_r",
+        "lower": "forearm_r",
+        "end": "hand_r",
+        "pole": [
+          64,
+          412,
+          36
+        ],
+        "weight": 1.0,
+        "target_track": {
+          "interpolation": "CUBIC",
+          "times": [
+            0.0,
+            0.6,
+            1.2
+          ],
+          "values": [
+            [
+              78,
+              410,
+              14
+            ],
+            [
+              74,
+              386,
+              18
+            ],
+            [
+              78,
+              410,
+              14
+            ]
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -37,6 +37,7 @@ def parser():
         ("score", "run both audits and score the six views"),
         ("export", "write static, skinned or animated OBJ / glTF 2.0 with materials"),
         ("lod", "decimate a scene via QEM and export LOD OBJ / glTF 2.0"),
+        ("viewer", "generate a self-contained offline interactive HTML/WebGL viewer"),
         ("turntable", "encode one seamless orbit with ffmpeg"),
         ("animate", "render a declarative animation clip to MP4 or PNG sequence"),
         ("batch", "render or score recipe variants from a manifest"),
@@ -53,7 +54,7 @@ def parser():
         else:
             p.add_argument("--config", type=Path, help="version 1 JSON recipe")
         p.add_argument("--out", type=Path, required=True, help="destination file or directory")
-        if name not in ("export", "lod"):
+        if name not in ("export", "lod", "viewer"):
             p.add_argument(
                 "--ss",
                 type=int,
@@ -99,6 +100,9 @@ def parser():
             p.add_argument("--fps", type=int, help="override animation fps")
             p.add_argument("--seconds", type=float, help="override clip duration in seconds")
             p.add_argument("--sheet", type=Path, help="also save an 8-frame contact sheet PNG")
+        elif name == "viewer":
+            p.add_argument("--clip", help="optional animation clip name for timeline playback")
+            p.add_argument("--title", help="custom HTML page title")
     return root
 
 
@@ -266,6 +270,10 @@ def run(args):
             seconds=args.seconds,
             sheet=args.sheet,
         )
+    if task == "viewer":
+        from .viewer import build_viewer_html
+
+        return build_viewer_html(recipe, out, clip_name=args.clip, title=args.title)
     if task == "lod":
         from .export import export
         from .lod import decimate_scene
