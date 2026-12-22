@@ -248,13 +248,98 @@ def _weld_vertices(positions, faces, tol=1e-4):
     return new_pos, new_faces[good], unique_idx
 
 
-def _loop_step(pos, faces):
-    """One iteration of Loop subdivision on a triangle mesh."""
+def _detect_crease_edges(pos, faces, crease_angle):
+    """Return set of undirected edges (u, v) whose adjacent face dihedral angle >= crease_angle (deg)."""
+    cos_thresh = float(np.cos(np.deg2rad(float(crease_angle))))
+    a, b, c = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
+    fn = np.cross(b - a, c - a)
+    fl = np.linalg.norm(fn, axis=1)
+    fn = fn / np.maximum(fl[:, None], 1e-12)
+
+    edge_faces = {}
+    for fi, (v0, v1, v2) in enumerate(faces):
+        for u, v in ((int(v0), int(v1)), (int(v1), int(v2)), (int(v2), int(v0))):
+            ek = (u, v) if u < v else (v, u)
+            edge_faces.setdefault(ek, []).append(fi)
+
+    creases = set()
+    for ek, flist in edge_faces.items():
+        if len(flist) == 2:
+            dot = float(np.clip(np.dot(fn[flist[0]], fn[flist[1]]), -1.0, 1.0))
+            if dot <= cos_thresh:
+                creases.add(ek)
+    return creases
+
+
+def split_sharp_normals(pos, faces, crease_angle=45.0):
+    """Split vertices across sharp dihedral edges so flat faces keep crisp normals while smooth regions average."""
+    pos = np.asarray(pos, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int32)
+    nf = len(faces)
+    if nf == 0:
+        return pos, faces, np.zeros_like(pos)
+
+    a, b, c = pos[faces[:, 0]], pos[faces[:, 1]], pos[faces[:, 2]]
+    fn_raw = np.cross(b - a, c - a)
+    fl = np.linalg.norm(fn_raw, axis=1)
+    fn = fn_raw / np.maximum(fl[:, None], 1e-12)
+    cos_thresh = float(np.cos(np.deg2rad(float(crease_angle))))
+
+    # Group incident faces around each vertex into smooth fans separated by sharp edges.
+    v_faces = [[] for _ in range(len(pos))]
+    for fi in range(nf):
+        for ci in range(3):
+            v_faces[int(faces[fi, ci])].append(fi)
+
+    new_pos = []
+    new_nrm = []
+    new_faces = np.empty_like(faces)
+
+    for vi, flist in enumerate(v_faces):
+        if not flist:
+            continue
+        # Cluster incident faces by normal similarity (connected components with dot >= cos_thresh).
+        used = [False] * len(flist)
+        for idx in range(len(flist)):
+            if used[idx]:
+                continue
+            used[idx] = True
+            cluster = [flist[idx]]
+            stack = [idx]
+            while stack:
+                cur = stack.pop()
+                n_cur = fn[flist[cur]]
+                for j in range(len(flist)):
+                    if not used[j] and float(np.dot(n_cur, fn[flist[j]])) >= cos_thresh:
+                        used[j] = True
+                        cluster.append(flist[j])
+                        stack.append(j)
+            avg_n = np.sum(fn_raw[cluster], axis=0)
+            nl = float(np.linalg.norm(avg_n))
+            avg_n = avg_n / nl if nl > 1e-12 else fn[cluster[0]]
+            nvi = len(new_pos)
+            new_pos.append(pos[vi])
+            new_nrm.append(avg_n)
+            for fi in cluster:
+                for ci in range(3):
+                    if int(faces[fi, ci]) == vi:
+                        new_faces[fi, ci] = nvi
+
+    return (
+        np.asarray(new_pos, dtype=np.float64),
+        new_faces,
+        unit(np.asarray(new_nrm, dtype=np.float64)),
+    )
+
+
+def _loop_step(pos, faces, crease_edges=None):
+    """One iteration of Loop subdivision (with optional Hoppe piecewise-smooth crease edges)."""
     nv = len(pos)
+    creases = crease_edges if crease_edges is not None else set()
     # Build edge adjacency: edge (u, v) -> list of opposite vertices
     edge_opp = {}
     for a, b, c in faces:
-        for u, v, opp in ((a, b, c), (b, c, a), (c, a, b)):
+        for u, v, opp in ((int(a), int(b), int(c)), (int(b), int(c), int(a)), (int(c), int(a), int(b))):
             key = (u, v) if u < v else (v, u)
             edge_opp.setdefault(key, []).append(opp)
 
@@ -263,17 +348,23 @@ def _loop_step(pos, faces):
     odd_pos = []
     neighbors = [[] for _ in range(nv)]
     boundary_neighbors = [[] for _ in range(nv)]
+    next_creases = set()
 
     for (u, v), opps in edge_opp.items():
-        edge_idx[(u, v)] = nv + len(odd_pos)
+        mid_id = nv + len(odd_pos)
+        edge_idx[(u, v)] = mid_id
         neighbors[u].append(v)
         neighbors[v].append(u)
-        if len(opps) == 2:
+        is_crease = (len(opps) != 2) or ((u, v) in creases)
+        if not is_crease:
             p = 0.375 * (pos[u] + pos[v]) + 0.125 * (pos[opps[0]] + pos[opps[1]])
         else:
             p = 0.5 * (pos[u] + pos[v])
             boundary_neighbors[u].append(v)
             boundary_neighbors[v].append(u)
+            if (u, v) in creases:
+                next_creases.add((u, mid_id) if u < mid_id else (mid_id, u))
+                next_creases.add((v, mid_id) if v < mid_id else (mid_id, v))
         odd_pos.append(p)
 
     # Even (original) vertices
@@ -282,6 +373,9 @@ def _loop_step(pos, faces):
         bn = boundary_neighbors[i]
         if len(bn) == 2:
             even_pos[i] = 0.75 * pos[i] + 0.125 * (pos[bn[0]] + pos[bn[1]])
+        elif len(bn) >= 3:
+            # Corner vertex (3+ incident crease/boundary edges): keep pinned.
+            even_pos[i] = pos[i]
         elif not bn:
             nb = neighbors[i]
             k = len(nb)
@@ -292,6 +386,7 @@ def _loop_step(pos, faces):
     all_pos = np.vstack([even_pos, np.asarray(odd_pos, dtype=np.float64)]) if odd_pos else even_pos
     new_faces = np.empty((len(faces) * 4, 3), dtype=np.int32)
     for fi, (a, b, c) in enumerate(faces):
+        a, b, c = int(a), int(b), int(c)
         ab = edge_idx[(a, b) if a < b else (b, a)]
         bc = edge_idx[(b, c) if b < c else (c, b)]
         ca = edge_idx[(c, a) if c < a else (a, c)]
@@ -300,19 +395,23 @@ def _loop_step(pos, faces):
         new_faces[base + 1] = (b, bc, ab)
         new_faces[base + 2] = (c, ca, bc)
         new_faces[base + 3] = (ab, bc, ca)
-    return all_pos, new_faces
+    return all_pos, new_faces, next_creases
 
 
-def subdivide_surface(surf, levels=1):
-    """Apply Loop subdivision to a Surface, welding seam duplicates first."""
+def subdivide_surface(surf, levels=1, *, crease_angle=None):
+    """Apply Loop subdivision to a Surface, welding seam duplicates first and optionally preserving sharp creases."""
     levels = int(levels)
     if levels <= 0:
         return surf
     pos, faces, uidx = _weld_vertices(surf.vertices[:, :3].astype(np.float64), surf.faces)
     paint = float(np.mean(surf.vertices[uidx, 8]))
+    creases = _detect_crease_edges(pos, faces, crease_angle) if crease_angle is not None else None
     for _ in range(levels):
-        pos, faces = _loop_step(pos, faces)
-    nrm = _compute_normals(pos, faces)
+        pos, faces, creases = _loop_step(pos, faces, crease_edges=creases)
+    if crease_angle is not None:
+        pos, faces, nrm = split_sharp_normals(pos, faces, crease_angle=crease_angle)
+    else:
+        nrm = _compute_normals(pos, faces)
     tan = _compute_tangents(nrm)
     verts = np.empty((len(pos), 9), dtype=np.float32)
     verts[:, :3] = pos
@@ -326,13 +425,13 @@ def subdivide_surface(surf, levels=1):
     return Surface(surf.name, surf.material, verts, faces, tan)
 
 
-def subdivide(scene, parts=None, *, levels=1):
+def subdivide(scene, parts=None, *, levels=1, crease_angle=None):
     """Subdivide specified surfaces (or all surfaces in scene) in-place."""
     targets = scene.parts if parts is None else parts
     target_ids = {id(p) for p in targets}
     for i, part in enumerate(scene.parts):
         if id(part) in target_ids:
-            scene.parts[i] = subdivide_surface(part, levels=levels)
+            scene.parts[i] = subdivide_surface(part, levels=levels, crease_angle=crease_angle)
 
 
 def mirror(scene, parts=None, *, axis="x", pivot=0.0):

@@ -9,7 +9,9 @@ from .materials import PALETTE
 from .ops import array, extrude, lathe, mirror, subdivide
 from .render import ROOT
 from .rig import Bone, Skeleton, bind_auto, bind_parts, skin_scene
+from .lod import decimate_scene
 from .sdf import build_sdf
+from .uv import unwrap_scene
 
 GENERATORS = {}
 
@@ -164,9 +166,35 @@ def _apply_modifiers(sub, modifiers, path):
             raise ValueError(f"{mpath} must be an object with 'type'")
         mtype = mod["type"]
         if mtype == "subdivide":
-            _only(mod, ("type", "levels"), mpath)
+            _only(mod, ("type", "levels", "crease_angle"), mpath)
             levels = _int(mod.get("levels", 1), 1, 3, f"{mpath}.levels")
-            subdivide(sub, levels=levels)
+            crease = mod.get("crease_angle")
+            if crease is not None:
+                crease = _num(crease, 0.0, 180.0, f"{mpath}.crease_angle")
+            subdivide(sub, levels=levels, crease_angle=crease)
+        elif mtype == "lod":
+            _only(mod, ("type", "ratio", "target_triangles", "preserve_boundary", "preserve_uv_seams"), mpath)
+            ratio = _num(mod.get("ratio", 0.5), 0.01, 1.0, f"{mpath}.ratio")
+            target_tris = mod.get("target_triangles")
+            if target_tris is not None:
+                target_tris = _int(target_tris, 4, 1_000_000, f"{mpath}.target_triangles")
+            preserve_b = _bool(mod.get("preserve_boundary", True), f"{mpath}.preserve_boundary")
+            preserve_uv = _bool(mod.get("preserve_uv_seams", True), f"{mpath}.preserve_uv_seams")
+            decimate_scene(
+                sub,
+                target_ratio=ratio,
+                target_triangles=target_tris,
+                preserve_boundary=preserve_b,
+                preserve_uv_seams=preserve_uv,
+            )
+        elif mtype == "uv":
+            _only(mod, ("type", "method", "angle_limit", "margin"), mpath)
+            method = mod.get("method", "smart")
+            if method not in ("smart", "box"):
+                raise ValueError(f"{mpath}.method must be 'smart' or 'box'")
+            angle_lim = _num(mod.get("angle_limit", 66.0), 1.0, 179.0, f"{mpath}.angle_limit")
+            margin = _num(mod.get("margin", 0.02), 0.0, 0.25, f"{mpath}.margin")
+            unwrap_scene(sub, method=method, angle_limit=angle_lim, margin=margin)
         elif mtype == "mirror":
             _only(mod, ("type", "axis", "pivot"), mpath)
             axis = mod.get("axis", "x")
@@ -349,7 +377,7 @@ def _build_node(node, *, palette, base_dir, path):
     elif kind == "sdf":
         _only(
             node,
-            common | {"material", "tree", "resolution", "bounds", "smooth_iters", "paint"},
+            common | {"material", "tree", "resolution", "bounds", "smooth_iters", "method", "crease_angle", "paint"},
             path,
         )
         mat = _material(node, palette, path)
@@ -358,6 +386,10 @@ def _build_node(node, *, palette, base_dir, path):
             raise ValueError(f"{path}.tree must be an SDF object")
         resolution = _int(node.get("resolution", 36), 6, 128, f"{path}.resolution")
         smooth_iters = _int(node.get("smooth_iters", 1), 0, 10, f"{path}.smooth_iters")
+        method = node.get("method", "surface_nets")
+        if method not in ("surface_nets", "dual_contouring"):
+            raise ValueError(f"{path}.method must be 'surface_nets' or 'dual_contouring'")
+        crease_angle = _num(node.get("crease_angle", 45.0), 1.0, 179.0, f"{path}.crease_angle")
         bounds = node.get("bounds")
         if bounds is not None:
             if not isinstance(bounds, list) or len(bounds) != 2:
@@ -375,6 +407,8 @@ def _build_node(node, *, palette, base_dir, path):
             resolution=resolution,
             bounds=bounds,
             smooth_iters=smooth_iters,
+            method=method,
+            crease_angle=crease_angle,
             paint=paint,
         )
 

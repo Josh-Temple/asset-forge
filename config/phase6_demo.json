@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "light": [-0.42, -0.68, 0.60],
+  "palette": {
+    "stage_floor": {
+      "base": [228, 224, 214],
+      "shade": [178, 174, 166],
+      "kind": "plain",
+      "line": 0.4
+    },
+    "sdf_blue": {
+      "base": [92, 146, 198],
+      "shade": [48, 82, 124],
+      "kind": "plain",
+      "line": 0.9
+    },
+    "sdf_teal": {
+      "base": [66, 168, 152],
+      "shade": [34, 98, 92],
+      "kind": "wood",
+      "line": 0.9
+    },
+    "lod_terracotta": {
+      "base": [212, 114, 78],
+      "shade": [126, 62, 42],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "crease_gold": {
+      "base": [222, 178, 76],
+      "shade": [138, 102, 36],
+      "kind": "plain",
+      "line": 0.9
+    }
+  },
+  "camera": {
+    "width": 720,
+    "height": 440,
+    "fov": 38,
+    "distance": 430,
+    "yaw": -18,
+    "pitch": -20,
+    "center": [0, 470, 0]
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "box",
+        "name": "studio_plinth",
+        "material": "stage_floor",
+        "size": [340, 10, 220],
+        "center": [0, 505, 0]
+      },
+      {
+        "type": "sdf",
+        "name": "sdf_surface_nets",
+        "material": "sdf_blue",
+        "method": "surface_nets",
+        "resolution": 28,
+        "smooth_iters": 1,
+        "tree": {
+          "op": "subtract",
+          "children": [
+            {"op": "box", "center": [-105, 475, -48], "size": [48, 48, 48]},
+            {"op": "box", "center": [-90, 460, -33], "size": [26, 26, 26]}
+          ]
+        }
+      },
+      {
+        "type": "sdf",
+        "name": "sdf_dual_contouring",
+        "material": "sdf_blue",
+        "method": "dual_contouring",
+        "resolution": 28,
+        "tree": {
+          "op": "subtract",
+          "children": [
+            {"op": "box", "center": [0, 475, -48], "size": [48, 48, 48]},
+            {"op": "box", "center": [15, 460, -33], "size": [26, 26, 26]}
+          ]
+        }
+      },
+      {
+        "type": "sdf",
+        "name": "sdf_dc_auto_uv",
+        "material": "sdf_teal",
+        "method": "dual_contouring",
+        "resolution": 28,
+        "tree": {
+          "op": "subtract",
+          "children": [
+            {"op": "box", "center": [105, 475, -48], "size": [48, 48, 48]},
+            {"op": "box", "center": [120, 460, -33], "size": [26, 26, 26]}
+          ]
+        },
+        "modifiers": [
+          {"type": "uv", "method": "smart", "angle_limit": 55.0, "margin": 0.02}
+        ]
+      },
+      {
+        "type": "ellipsoid",
+        "name": "lod_high",
+        "material": "lod_terracotta",
+        "center": [-105, 475, 45],
+        "radii": [24, 24, 24],
+        "n": 28,
+        "m": 18
+      },
+      {
+        "type": "ellipsoid",
+        "name": "lod_50",
+        "material": "lod_terracotta",
+        "center": [-35, 475, 45],
+        "radii": [24, 24, 24],
+        "n": 28,
+        "m": 18,
+        "modifiers": [
+          {"type": "lod", "ratio": 0.5}
+        ]
+      },
+      {
+        "type": "ellipsoid",
+        "name": "lod_20",
+        "material": "lod_terracotta",
+        "center": [35, 475, 45],
+        "radii": [24, 24, 24],
+        "n": 28,
+        "m": 18,
+        "modifiers": [
+          {"type": "lod", "ratio": 0.2}
+        ]
+      },
+      {
+        "type": "box",
+        "name": "subdiv_crease",
+        "material": "crease_gold",
+        "size": [42, 42, 42],
+        "center": [105, 478, 45],
+        "modifiers": [
+          {"type": "subdivide", "levels": 2, "crease_angle": 45.0}
+        ]
+      }
+    ]
+  }
+}
