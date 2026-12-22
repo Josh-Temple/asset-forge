@@ -27,9 +27,10 @@ class Mesh:
     indices: np.ndarray
     joints: np.ndarray | None = None
     weights: np.ndarray | None = None
+    morph_deltas: list | None = None  # list[np.ndarray] each (N, 3) float32 in glTF meters
 
 
-def convert(part, material, joints=None, weights=None):
+def convert(part, material, joints=None, weights=None, morph_deltas=None):
     """Change handedness and remove pole degeneracies without welding UV seams."""
     v = part.vertices
     p = (v[:, :3] - (0, 536, 0)) * (METERS, -METERS, METERS)
@@ -64,6 +65,12 @@ def convert(part, material, joints=None, weights=None):
     tint = np.clip(v[used, 8], 0.0, 1.0) ** 2.2
     j_used = joints[used].astype("<u2") if joints is not None else None
     w_used = weights[used].astype("<f4") if weights is not None else None
+    m_used = None
+    if morph_deltas:
+        m_used = [
+            (np.asarray(d, dtype=np.float64)[used] * (METERS, -METERS, METERS)).astype("<f4")
+            for d in morph_deltas
+        ]
     return Mesh(
         part.name,
         part.material,
@@ -74,16 +81,27 @@ def convert(part, material, joints=None, weights=None):
         idx.astype("<u4"),
         j_used,
         w_used,
+        m_used,
     )
 
 
-def meshes(scene, palette, binding=None):
+def meshes(scene, palette, binding=None, morph_targets=None):
     # Group repeated strand sweeps and carved decorations by part type.
     groups = {}
     for idx, part in enumerate(scene.parts):
         j = binding.joints[idx] if binding is not None else None
         w = binding.weights[idx] if binding is not None else None
-        mesh = convert(part, palette[part.material], j, w)
+        m_deltas = None
+        if morph_targets:
+            m_deltas = []
+            for mt in morph_targets:
+                d = mt.deltas.get(part.name)
+                if d is None:
+                    d = mt.deltas.get(idx)
+                if d is None:
+                    d = np.zeros((len(part.vertices), 3), dtype=np.float32)
+                m_deltas.append(d)
+        mesh = convert(part, palette[part.material], j, w, morph_deltas=m_deltas)
         if mesh is not None:
             groups.setdefault((mesh.name, mesh.material), []).append(mesh)
     result = []
@@ -103,6 +121,12 @@ def meshes(scene, palette, binding=None):
             if all(m.weights is not None for m in items)
             else None
         )
+        m_all = None
+        if morph_targets and all(m.morph_deltas is not None for m in items):
+            m_all = [
+                np.concatenate([m.morph_deltas[k] for m in items])
+                for k in range(len(morph_targets))
+            ]
         result.append(
             Mesh(
                 name,
@@ -114,6 +138,7 @@ def meshes(scene, palette, binding=None):
                 np.vstack(faces),
                 j_all,
                 w_all,
+                m_all,
             )
         )
     if not result:
@@ -167,7 +192,7 @@ def _forge_to_gltf_pos(p):
     return np.array([p[0] * METERS, -(p[1] - 536.0) * METERS, p[2] * METERS], dtype=np.float64)
 
 
-def write_gltf(stem, items, palette, maps, *, skeleton=None):
+def write_gltf(stem, items, palette, maps, *, skeleton=None, animations=None):
     path = stem.with_suffix(".gltf")
     binary = stem.with_suffix(".bin")
     model = {
@@ -235,15 +260,19 @@ def write_gltf(stem, items, palette, maps, *, skeleton=None):
             "bufferView": i,
             "componentType": comp_type if comp_type is not None else (5125 if indices else 5126),
             "count": len(a),
-            "type": acc_type or ("SCALAR" if indices else f"VEC{a.shape[1]}"),
+            "type": acc_type or ("SCALAR" if indices or a.ndim == 1 else f"VEC{a.shape[1]}"),
         }
         if bounds:
-            acc.update(min=a.min(axis=0).tolist(), max=a.max(axis=0).tolist())
+            if a.ndim == 1:
+                acc.update(min=[float(a.min())], max=[float(a.max())])
+            else:
+                acc.update(min=a.min(axis=0).tolist(), max=a.max(axis=0).tolist())
         model["accessors"].append(acc)
         data.extend(a.tobytes())
         return i
 
     skinned = skeleton is not None and all(m.joints is not None and m.weights is not None for m in items)
+    morphed_nodes = []
     for i, m in enumerate(items):
         attrib = {
             "POSITION": put(m.positions, bounds=True),
@@ -260,12 +289,22 @@ def write_gltf(stem, items, palette, maps, *, skeleton=None):
             "indices": put(m.indices.ravel(), indices=True),
             "material": names.index(m.material),
         }
-        model["meshes"].append({"name": m.name, "primitives": [primitive]})
+        mesh_obj = {"name": m.name, "primitives": [primitive]}
+        if m.morph_deltas:
+            primitive["targets"] = [
+                {"POSITION": put(d, bounds=True, comp_type=5126, acc_type="VEC3", target=34962)}
+                for d in m.morph_deltas
+            ]
+            mesh_obj["weights"] = [0.0] * len(m.morph_deltas)
+            morphed_nodes.append(i)
+        model["meshes"].append(mesh_obj)
         node = {"name": f"{i:03} {m.name}", "mesh": i}
         if skinned:
             node["skin"] = 0
         model["nodes"].append(node)
 
+    bone_to_node = {}
+    rest_local_gltf = {}
     if skinned:
         joint_base = len(model["nodes"])
         joint_indices = list(range(joint_base, joint_base + len(skeleton.bones)))
@@ -281,6 +320,8 @@ def write_gltf(stem, items, palette, maps, *, skeleton=None):
         for i, b in enumerate(skeleton.bones):
             p = skeleton.parents[i]
             t = world_gltf[i] if p < 0 else (world_gltf[i] - world_gltf[p])
+            bone_to_node[b.name] = joint_base + i
+            rest_local_gltf[b.name] = t.astype(np.float64)
             jnode = {"name": b.name, "translation": [float(x) for x in t]}
             if children_map[i]:
                 jnode["children"] = children_map[i]
@@ -293,18 +334,73 @@ def write_gltf(stem, items, palette, maps, *, skeleton=None):
         model["skins"] = [{"name": "skeleton", "joints": joint_indices, "inverseBindMatrices": ibm_acc}]
         model["scenes"][0]["nodes"].extend(roots)
 
+    if animations:
+        gltf_anims = []
+        for anim in animations:
+            times = np.asarray(anim["times"], dtype="<f4").ravel()
+            if len(times) == 0:
+                continue
+            time_acc = put(times, bounds=True, comp_type=5126, acc_type="SCALAR")
+            samplers = []
+            channels = []
+            for ch in anim.get("channels", []):
+                ch_path = ch["path"]
+                interp = ch.get("interpolation", "LINEAR")
+                if ch_path == "weights":
+                    if not morphed_nodes:
+                        continue
+                    out_acc = put(np.asarray(ch["values"], dtype="<f4").ravel(), comp_type=5126, acc_type="SCALAR")
+                    s_idx = len(samplers)
+                    samplers.append({"input": time_acc, "interpolation": interp, "output": out_acc})
+                    for node_idx in morphed_nodes:
+                        channels.append({"sampler": s_idx, "target": {"node": node_idx, "path": "weights"}})
+                    continue
+                bname = ch.get("bone")
+                if bname not in bone_to_node:
+                    continue
+                node_idx = bone_to_node[bname]
+                vals = np.asarray(ch["values"], dtype=np.float64)
+                if ch_path == "translation":
+                    delta_gltf = vals * np.array([METERS, -METERS, METERS], dtype=np.float64)
+                    out_vals = (rest_local_gltf[bname][None, :] + delta_gltf).astype("<f4")
+                    out_acc = put(out_vals, comp_type=5126, acc_type="VEC3")
+                elif ch_path == "rotation":
+                    out_acc = put(vals.astype("<f4"), comp_type=5126, acc_type="VEC4")
+                elif ch_path == "scale":
+                    out_acc = put(vals.astype("<f4"), comp_type=5126, acc_type="VEC3")
+                else:
+                    raise ValueError(f"Unsupported glTF animation channel path: {ch_path!r}")
+                s_idx = len(samplers)
+                samplers.append({"input": time_acc, "interpolation": interp, "output": out_acc})
+                channels.append({"sampler": s_idx, "target": {"node": node_idx, "path": ch_path}})
+            if samplers and channels:
+                gltf_anims.append({"name": anim.get("name", "clip"), "samplers": samplers, "channels": channels})
+        if gltf_anims:
+            model["animations"] = gltf_anims
+
     model["buffers"] = [{"uri": quote(binary.name), "byteLength": len(data)}]
     binary.write_bytes(data)
     path.write_text(json.dumps(model, indent=2, allow_nan=False) + "\n", encoding="utf8")
     return path
 
 
-def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE, skeleton=None, binding=None):
+def export(
+    scene,
+    directory,
+    *,
+    name="figure",
+    fmt="both",
+    palette=PALETTE,
+    skeleton=None,
+    binding=None,
+    animations=None,
+    morph_targets=None,
+):
     if fmt not in ("both", "obj", "gltf") or not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("Expected format obj, gltf or both and a portable asset name")
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
-    items = meshes(scene, palette, binding=binding)
+    items = meshes(scene, palette, binding=binding, morph_targets=morph_targets)
     mats = {m.material: palette[m.material] for m in items}
     maps = {}
     for key, mat in mats.items():
@@ -318,7 +414,9 @@ def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE, skel
     if fmt in ("both", "obj"):
         files.append(str(write_obj(folder / name, items, mats, maps)))
     if fmt in ("both", "gltf"):
-        files.append(str(write_gltf(folder / name, items, mats, maps, skeleton=skeleton)))
+        files.append(
+            str(write_gltf(folder / name, items, mats, maps, skeleton=skeleton, animations=animations))
+        )
     return dict(
         paths=files,
         parts=len(items),
@@ -326,4 +424,5 @@ def export(scene, directory, *, name="figure", fmt="both", palette=PALETTE, skel
         triangles=sum(len(m.indices) for m in items),
         units="m",
         skinned=bool(skeleton is not None and binding is not None),
+        animations=len(animations or []),
     )

@@ -1,4 +1,4 @@
-"""In-process camera animation. Only the final RGB stream goes to ffmpeg."""
+"""In-process camera and rig animation. Only the final RGB stream goes to ffmpeg."""
 
 import json
 import struct
@@ -13,8 +13,11 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image
 
+from .anim import parse_animation_spec
+from .dsl import build_scene_with_rig
 from .recipe import number
-from .render import Camera
+from .render import Camera, Renderer
+from .rig import skin_scene
 
 
 def orbit_angle(initial, index, count):
@@ -192,8 +195,6 @@ def turntable(recipe, out, ss, view, shadow, fps, seconds, sheet=None, duo=False
         **recipe.camera,
         **view,
     }
-    # A freestanding screen would cross the line of sight on the far side.
-    # Keep all components of the subject and the ink mark on the floor.
     recipe = replace(recipe, stage="floor")
     if recipe.subject == "wagasa" and duo:
         raise ValueError("The two-camera layout needs a figure")
@@ -225,3 +226,117 @@ def turntable(recipe, out, ss, view, shadow, fps, seconds, sheet=None, duo=False
         return np.concatenate([full, head], axis=1)
 
     return encode(out, width, height, fps, count, frame, sheet=sheet)
+
+
+def animate_clip(
+    recipe,
+    out,
+    ss=2,
+    view=None,
+    shadow=1024,
+    *,
+    clip_name=None,
+    fps=None,
+    seconds=None,
+    sheet=None,
+):
+    """Render a declarative recipe's animation clip to MP4 or a PNG sequence directory."""
+    if recipe.animation is None:
+        raise ValueError("Recipe requires an 'animation' block for animate")
+    spec_fps, clips = parse_animation_spec(recipe.animation)
+    chosen_name = clip_name or next(iter(clips))
+    if chosen_name not in clips:
+        raise ValueError(f"Unknown animation clip {chosen_name!r}")
+    clip = clips[chosen_name]
+    use_fps = int(round(fps if fps is not None else spec_fps))
+    duration = float(seconds) if seconds is not None else clip.duration
+    number(duration, 0.05, 600, "seconds")
+    count = max(2, int(round(use_fps * duration)))
+
+    skeleton = binding = None
+    rig_method = "dqs"
+    if recipe.subject == "scene":
+        base_scene, skeleton, binding = build_scene_with_rig(
+            recipe.scene_spec, palette=recipe.palette, base_dir=recipe.base_dir, apply_pose=False
+        )
+        if isinstance(recipe.scene_spec, dict) and isinstance(recipe.scene_spec.get("rig"), dict):
+            rig_method = recipe.scene_spec["rig"].get("method", "dqs")
+    else:
+        base_scene = recipe.scene()
+
+    states = clip.bake(skeleton, fps=use_fps, frames=count)
+    base_cam = recipe.view(**(view or {}))
+    static_renderer = None
+    if skeleton is None:
+        static_renderer = Renderer(
+            base_scene,
+            ink=recipe.ink,
+            light=recipe.light,
+            palette=recipe.palette,
+            shadow_center="auto",
+            shadow_extent="auto",
+            fog=recipe.fog,
+            base_dir=recipe.base_dir,
+        )
+
+    def render_frame(index):
+        st = states[index]
+        cam = replace(base_cam, **st.camera) if st.camera else base_cam
+        if skeleton is not None and binding is not None:
+            posed = skin_scene(
+                base_scene,
+                skeleton,
+                binding,
+                rotations_quat=st.rotations_quat,
+                translations=st.translations,
+                scales=st.scales,
+                method=rig_method,
+            )
+            rend = Renderer(
+                posed,
+                ink=recipe.ink,
+                light=recipe.light,
+                palette=recipe.palette,
+                shadow_center="auto",
+                shadow_extent="auto",
+                fog=recipe.fog,
+                base_dir=recipe.base_dir,
+            )
+            return rend.draw(cam, ss, shadow).beauty
+        return static_renderer.draw(cam, ss, shadow).beauty
+
+    out_path = Path(out)
+    if out_path.suffix.lower() == ".mp4":
+        res = encode(out_path, base_cam.width, base_cam.height, use_fps, count, render_frame, sheet=sheet)
+        res["clip"] = chosen_name
+        return res
+
+    # Otherwise write numbered PNG sequence into directory out_path.
+    out_path.mkdir(parents=True, exist_ok=True)
+    chosen = {k * count // min(8, count) for k in range(min(8, count))}
+    snapshots = []
+    files = []
+    for i in range(count):
+        rgb = render_frame(i)
+        frame_file = out_path / f"frame_{i:04d}.png"
+        Image.fromarray(rgb).save(frame_file)
+        files.append(str(frame_file))
+        if sheet and i in chosen:
+            im = Image.fromarray(rgb)
+            im.thumbnail((540, 680), Image.Resampling.LANCZOS)
+            snapshots.append(im.copy())
+    report = {
+        "clip": chosen_name,
+        "frames": count,
+        "fps": use_fps,
+        "width": base_cam.width,
+        "height": base_cam.height,
+        "directory": str(out_path),
+        "first_frame": files[0],
+        "last_frame": files[-1],
+    }
+    if sheet:
+        from .proofs import contact
+
+        report["sheet"] = contact(snapshots, sheet, columns=4, gap=3)
+    return report

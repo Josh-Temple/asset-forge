@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .anim import parse_animation_spec
 from .dsl import GENERATORS, _register_builtins, build_scene, validate_scene_spec
 from .geometry import unit
 from .materials import KIND_NAMES, MOTIFS, PALETTE, Material
@@ -162,6 +163,7 @@ class Recipe:
     base_dir: Path | None = None
     generator_params: dict = field(default_factory=dict)
     fog: dict | None = None
+    animation: dict | None = None
 
     @classmethod
     def parse(cls, raw, *, base_dir=None):
@@ -181,6 +183,7 @@ class Recipe:
                 "scene",
                 "params",
                 "fog",
+                "animation",
             ],
             "recipe",
         )
@@ -217,6 +220,9 @@ class Recipe:
         resolved_dir = Path(base_dir) if base_dir is not None else None
         if scene_spec is not None:
             validate_scene_spec(scene_spec, palette=palette, base_dir=resolved_dir)
+        anim_raw = raw.get("animation")
+        if anim_raw is not None:
+            parse_animation_spec(anim_raw)
         return cls(
             subject=subject,
             stage=stage,
@@ -237,6 +243,7 @@ class Recipe:
             base_dir=resolved_dir,
             generator_params=gen_params,
             fog=fog_settings(raw.get("fog")),
+            animation=anim_raw,
         )
 
     def scene(self):

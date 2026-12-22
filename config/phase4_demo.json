@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "palette": {
+    "wood_dark": {
+      "base": [112, 74, 48],
+      "shade": [68, 42, 26],
+      "line": 0.9
+    },
+    "brass": {
+      "base": [216, 174, 82],
+      "shade": [140, 102, 42],
+      "kind": "gold",
+      "line": 0.75
+    },
+    "lantern_glow": {
+      "base": [255, 224, 148],
+      "shade": [248, 178, 92],
+      "kind": "emissive",
+      "line": 0.45,
+      "casts": false
+    },
+    "tassel_red": {
+      "base": [196, 52, 46],
+      "shade": [128, 28, 26],
+      "line": 0.8
+    },
+    "stone_base": {
+      "base": [156, 154, 146],
+      "shade": [104, 102, 96],
+      "line": 0.85
+    }
+  },
+  "camera": {
+    "width": 480,
+    "height": 480,
+    "fov": 38,
+    "distance": 360,
+    "yaw": -18,
+    "pitch": -8,
+    "center": [25, 455, 0]
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "box",
+        "name": "pedestal",
+        "material": "stone_base",
+        "size": [140, 18, 90],
+        "center": [0, 527, 0]
+      },
+      {
+        "type": "cylinder",
+        "name": "post",
+        "material": "wood_dark",
+        "radius": 9,
+        "radius_top": 7,
+        "height": 120,
+        "center": [-30, 460, 0]
+      },
+      {
+        "type": "cylinder",
+        "name": "upper_arm",
+        "material": "wood_dark",
+        "radius": 6,
+        "radius_top": 5.5,
+        "height": 58,
+        "center": [0, 0, 0],
+        "transform": {
+          "rotate": [0, 0, 90],
+          "translate": [-1, 405, 0]
+        }
+      },
+      {
+        "type": "cylinder",
+        "name": "lower_arm",
+        "material": "brass",
+        "radius": 5,
+        "radius_top": 4.2,
+        "height": 52,
+        "center": [0, 0, 0],
+        "transform": {
+          "rotate": [0, 0, 90],
+          "translate": [54, 405, 0]
+        }
+      },
+      {
+        "type": "ellipsoid",
+        "name": "lantern_body",
+        "material": "lantern_glow",
+        "center": [80, 434, 0],
+        "radii": [15, 22, 15],
+        "n": 24,
+        "m": 16
+      },
+      {
+        "type": "cylinder",
+        "name": "lantern_cap",
+        "material": "brass",
+        "radius": 11,
+        "radius_top": 8,
+        "height": 6,
+        "center": [80, 412, 0]
+      },
+      {
+        "type": "cylinder",
+        "name": "tassel",
+        "material": "tassel_red",
+        "radius": 4.5,
+        "radius_top": 2.5,
+        "height": 26,
+        "center": [80, 468, 0]
+      }
+    ],
+    "rig": {
+      "method": "lbs",
+      "bones": [
+        {"name": "root", "parent": null, "pos": [-30, 518, 0]},
+        {"name": "shoulder", "parent": "root", "pos": [-30, 405, 0]},
+        {"name": "elbow", "parent": "shoulder", "pos": [28, 405, 0]},
+        {"name": "tip", "parent": "elbow", "pos": [80, 405, 0]},
+        {"name": "lantern", "parent": "tip", "pos": [80, 412, 0]},
+        {"name": "tassel_bone", "parent": "lantern", "pos": [80, 455, 0]}
+      ],
+      "part_map": {
+        "pedestal": "root",
+        "post": "root",
+        "upper_arm": "shoulder",
+        "lower_arm": "elbow",
+        "lantern_cap": "lantern",
+        "lantern_body": "lantern",
+        "tassel": "tassel_bone"
+      }
+    }
+  },
+  "animation": {
+    "fps": 12,
+    "duration": 1.0,
+    "loop": false,
+    "tracks": [
+      {
+        "target": "yaw",
+        "path": "camera",
+        "interpolation": "CUBIC",
+        "times": [0.0, 0.35, 0.7, 1.0],
+        "values": [-22.0, -8.0, 10.0, 18.0]
+      }
+    ],
+    "ik": [
+      {
+        "upper": "shoulder",
+        "lower": "elbow",
+        "end": "tip",
+        "pole": [25, 340, 20],
+        "weight": 1.0,
+        "target_track": {
+          "interpolation": "CUBIC",
+          "times": [0.0, 0.33, 0.66, 1.0],
+          "values": [
+            [72, 418, 0],
+            [56, 372, 14],
+            [74, 396, -12],
+            [62, 424, 6]
+          ]
+        }
+      }
+    ],
+    "springs": [
+      {
+        "bones": ["lantern", "tassel_bone"],
+        "stiffness": 95.0,
+        "damping": 9.0,
+        "gravity": [0, 140, 0],
+        "wind": [35, 0, 12],
+        "substeps": 4,
+        "max_angle_deg": 45.0
+      }
+    ]
+  }
+}
