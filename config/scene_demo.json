@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "light": [-0.32, -0.58, 0.75],
+  "ink": 1.0,
+  "camera": {
+    "width": 960,
+    "height": 640,
+    "yaw": 26,
+    "pitch": -8,
+    "fov": 40
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "group",
+        "name": "pier_and_torii",
+        "children": [
+          {
+            "type": "box",
+            "name": "pier_deck",
+            "material": "geta",
+            "size": [420, 12, 220],
+            "center": [0, 542, 0]
+          },
+          {
+            "type": "group",
+            "name": "torii",
+            "transform": {
+              "translate": [-70, 0, -40],
+              "rotate": [0, 12, 0]
+            },
+            "children": [
+              {
+                "type": "cylinder",
+                "name": "pillar_l",
+                "material": "vermilion",
+                "radius": 11,
+                "radius_top": 9.5,
+                "height": 220,
+                "center": [-68, 426, 0],
+                "n": 20
+              },
+              {
+                "type": "cylinder",
+                "name": "pillar_r",
+                "material": "vermilion",
+                "radius": 11,
+                "radius_top": 9.5,
+                "height": 220,
+                "center": [68, 426, 0],
+                "n": 20
+              },
+              {
+                "type": "box",
+                "name": "base_l",
+                "material": "black",
+                "size": [28, 18, 28],
+                "center": [-68, 527, 0]
+              },
+              {
+                "type": "box",
+                "name": "base_r",
+                "material": "black",
+                "size": [28, 18, 28],
+                "center": [68, 527, 0]
+              },
+              {
+                "type": "box",
+                "name": "nuki",
+                "material": "vermilion",
+                "size": [196, 12, 12],
+                "center": [0, 354, 0]
+              },
+              {
+                "type": "box",
+                "name": "kasagi",
+                "material": "vermilion",
+                "size": [228, 16, 18],
+                "center": [0, 316, 0]
+              },
+              {
+                "type": "box",
+                "name": "kasagi_cap",
+                "material": "black",
+                "size": [238, 7, 22],
+                "center": [0, 305, 0]
+              },
+              {
+                "type": "box",
+                "name": "gakuzuka",
+                "material": "gold",
+                "size": [18, 28, 10],
+                "center": [0, 336, 0]
+              }
+            ]
+          },
+          {
+            "type": "group",
+            "name": "stone_lantern",
+            "transform": {
+              "translate": [92, 0, 26]
+            },
+            "children": [
+              {
+                "type": "cylinder",
+                "name": "plinth",
+                "material": "geta",
+                "radius": 24,
+                "radius_top": 18,
+                "height": 18,
+                "center": [0, 527, 0],
+                "n": 8
+              },
+              {
+                "type": "cylinder",
+                "name": "post",
+                "material": "geta",
+                "radius": 9,
+                "height": 68,
+                "center": [0, 484, 0],
+                "n": 12
+              },
+              {
+                "type": "box",
+                "name": "firebox",
+                "material": "gold",
+                "size": [26, 28, 26],
+                "center": [0, 436, 0],
+                "bevel": 0.25
+              },
+              {
+                "type": "loft",
+                "name": "lantern_roof",
+                "material": "haori",
+                "n": 8,
+                "sub": 2,
+                "rows": [
+                  [402, 4, 4, -4],
+                  [410, 14, 14, -14],
+                  [422, 34, 34, -34],
+                  [425, 34, 34, -34]
+                ]
+              }
+            ]
+          },
+          {
+            "type": "generator",
+            "name": "umbrella",
+            "use": "wagasa",
+            "transform": {
+              "translate": [32, 0, 44],
+              "rotate": [0, -18, 12],
+              "pivot": [0, 536, 0],
+              "scale": 0.72
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

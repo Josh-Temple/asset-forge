@@ -61,14 +61,32 @@ struct Camera {
     V origin, right, down, forward;
     float scale;
     int w, h;
+    float focal = 0.f;
+    float distance = 0.f;
+    float near = 5.f;
+
+    bool perspective() const { return focal > 0.f; }
+    V eye() const { return origin + forward * distance; }
+    float local_scale(float cz) const {
+        return perspective() ? focal / max(near, distance - cz) : scale;
+    }
+    V view_dir(V pos) const { return perspective() ? unit(eye() - pos) : forward; }
     V project(V p) const {
         V d = p - origin;
-        return {dot(d, right) * scale + w * .5f - .5f, dot(d, down) * scale + h * .5f - .5f,
-                dot(d, forward)};
+        float cx = dot(d, right), cy = dot(d, down), cz = dot(d, forward);
+        if (!perspective())
+            return {cx * scale + w * .5f - .5f, cy * scale + h * .5f - .5f, cz};
+        float vd = max(near, distance - cz);
+        float inv = focal / vd;
+        return {cx * inv + w * .5f - .5f, cy * inv + h * .5f - .5f, cz};
     }
     V unproject(int x, int y, float depth) const {
-        return right * ((x + .5f - w * .5f) / scale) + down * ((y + .5f - h * .5f) / scale) +
-               forward * depth + origin;
+        float sx = x + .5f - w * .5f, sy = y + .5f - h * .5f;
+        if (!perspective())
+            return right * (sx / scale) + down * (sy / scale) + forward * depth + origin;
+        float vd = max(near, distance - depth);
+        float inv = vd / focal;
+        return right * (sx * inv) + down * (sy * inv) + forward * depth + origin;
     }
 };
 struct Pixel {
