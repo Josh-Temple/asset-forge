@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "subject": "scene",
+  "light": [-0.35, -0.55, 0.76],
+  "palette": {
+    "pier_wood": {
+      "base": [108, 76, 54],
+      "shade": [48, 34, 28],
+      "kind": "wood",
+      "line": 0.9
+    },
+    "piling_dark": {
+      "base": [76, 54, 42],
+      "shade": [34, 24, 22],
+      "kind": "wood",
+      "line": 0.85
+    },
+    "lantern_paper": {
+      "base": [255, 226, 148],
+      "shade": [248, 168, 78],
+      "kind": "emissive",
+      "line": 0.45,
+      "casts": false
+    },
+    "shoji_paper": {
+      "base": [218, 204, 178],
+      "shade": [152, 138, 118],
+      "kind": "plain",
+      "alpha": 0.48,
+      "line": 0.65,
+      "casts": false
+    },
+    "vermilion_post": {
+      "base": [204, 52, 36],
+      "shade": [112, 28, 24],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "canal_water": {
+      "base": [44, 72, 102],
+      "shade": [22, 38, 60],
+      "kind": "water",
+      "alpha": 0.88,
+      "line": 0.0,
+      "casts": false
+    },
+    "roof_tile": {
+      "base": [74, 82, 96],
+      "shade": [38, 44, 56],
+      "kind": "plain",
+      "line": 0.85
+    },
+    "twilight_sky": {
+      "base": [34, 42, 68],
+      "shade": [24, 30, 52],
+      "kind": "emissive",
+      "line": 0.0,
+      "casts": false
+    }
+  },
+  "camera": {
+    "width": 640,
+    "height": 420,
+    "fov": 42,
+    "distance": 420,
+    "yaw": -22,
+    "pitch": -14,
+    "center": [0, 480, 0]
+  },
+  "fog": {
+    "color": [42, 50, 76],
+    "start": 340,
+    "end": 1050
+  },
+  "lights": [
+    {
+      "type": "point",
+      "pos": [45, 412, 24],
+      "color": [255, 186, 92],
+      "intensity": 1.25,
+      "radius": 220
+    },
+    {
+      "type": "spot",
+      "pos": [-110, 320, 120],
+      "dir": [0.35, 0.82, -0.45],
+      "color": [135, 185, 250],
+      "intensity": 0.72,
+      "radius": 380,
+      "inner_angle": 18,
+      "outer_angle": 38
+    }
+  ],
+  "post": {
+    "bloom": {
+      "strength": 0.75,
+      "threshold": 0.74,
+      "radius": 8.0,
+      "tint": [1.0, 0.88, 0.68]
+    },
+    "ink_bleed": {
+      "strength": 0.16,
+      "radius": 1.1
+    },
+    "paper_grain": {
+      "strength": 0.12,
+      "scale": 1.2
+    },
+    "vignette": {
+      "strength": 0.32,
+      "softness": 0.5
+    },
+    "grade": {
+      "exposure": 1.02,
+      "contrast": 1.06,
+      "saturation": 1.08,
+      "tint": [1.0, 0.98, 0.96]
+    }
+  },
+  "scene": {
+    "nodes": [
+      {
+        "type": "box",
+        "name": "sky_backdrop",
+        "material": "twilight_sky",
+        "size": [1400, 620, 4],
+        "center": [0, 260, -340]
+      },
+      {
+        "type": "box",
+        "name": "sky_backdrop_right",
+        "material": "twilight_sky",
+        "size": [4, 620, 1200],
+        "center": [420, 260, -40]
+      },
+      {
+        "type": "box",
+        "name": "water_surface",
+        "material": "canal_water",
+        "size": [840, 2, 620],
+        "center": [0, 520, -40]
+      },
+      {
+        "type": "box",
+        "name": "pier_deck",
+        "material": "pier_wood",
+        "size": [190, 12, 130],
+        "center": [-10, 488, 0]
+      },
+      {
+        "type": "cylinder",
+        "name": "piling_fl",
+        "material": "piling_dark",
+        "radius": 8,
+        "height": 70,
+        "center": [-85, 522, 48]
+      },
+      {
+        "type": "cylinder",
+        "name": "piling_fr",
+        "material": "piling_dark",
+        "radius": 8,
+        "height": 70,
+        "center": [65, 522, 48]
+      },
+      {
+        "type": "cylinder",
+        "name": "piling_bl",
+        "material": "piling_dark",
+        "radius": 8,
+        "height": 70,
+        "center": [-85, 522, -48]
+      },
+      {
+        "type": "cylinder",
+        "name": "piling_br",
+        "material": "piling_dark",
+        "radius": 8,
+        "height": 70,
+        "center": [65, 522, -48]
+      },
+      {
+        "type": "cylinder",
+        "name": "lantern_post",
+        "material": "pier_wood",
+        "radius": 6,
+        "height": 95,
+        "center": [45, 438, 24]
+      },
+      {
+        "type": "ellipsoid",
+        "name": "lantern_glow",
+        "material": "lantern_paper",
+        "center": [45, 405, 24],
+        "radii": [15, 21, 15],
+        "n": 24,
+        "m": 16
+      },
+      {
+        "type": "box",
+        "name": "lantern_roof",
+        "material": "roof_tile",
+        "size": [42, 6, 42],
+        "center": [45, 381, 24]
+      },
+      {
+        "type": "cylinder",
+        "name": "back_pillar",
+        "material": "vermilion_post",
+        "radius": 11,
+        "height": 110,
+        "center": [-56, 432, -26]
+      },
+      {
+        "type": "box",
+        "name": "shoji_screen",
+        "material": "shoji_paper",
+        "size": [78, 86, 4],
+        "center": [-54, 440, 8]
+      },
+      {
+        "type": "box",
+        "name": "shoji_frame_top",
+        "material": "pier_wood",
+        "size": [84, 6, 8],
+        "center": [-54, 396, 8]
+      }
+    ]
+  }
+}

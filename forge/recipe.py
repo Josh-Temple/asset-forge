@@ -11,6 +11,7 @@ from .anim import parse_animation_spec
 from .dsl import GENERATORS, _register_builtins, build_scene, validate_scene_spec
 from .geometry import unit
 from .materials import KIND_NAMES, MOTIFS, PALETTE, Material
+from .post import post_settings
 from .render import Camera, Renderer
 
 
@@ -70,10 +71,10 @@ def colors(overrides):
         is_new = key not in mats
         if is_new:
             mat = Material((200, 200, 200), (120, 120, 120))
-            allowed = ["base", "shade", "line", "kind", "group", "casts", "pattern", "repeat", "dye", "texture"]
+            allowed = ["base", "shade", "line", "kind", "group", "casts", "pattern", "repeat", "dye", "texture", "alpha"]
         else:
             mat = mats[key]
-            allowed = ["base", "shade", "line", "texture", "kind", "casts"]
+            allowed = ["base", "shade", "line", "texture", "kind", "casts", "alpha"]
             if mat.textile:
                 allowed += ["pattern", "repeat", "dye"]
         only(values, allowed, f"material {key}")
@@ -101,8 +102,38 @@ def colors(overrides):
             number(changes["repeat"], 3, 250, "repeat")
         if "line" in changes:
             number(changes["line"], 0, 1.2, "line")
+        if "alpha" in changes:
+            changes["alpha"] = float(number(changes["alpha"], 0.0, 1.0, "alpha"))
         mats[key] = replace(mat, **changes)
     return mats
+
+
+
+def lights_settings(raw):
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > 32:
+        raise ValueError("lights must be a list of at most 32 light objects")
+    out = []
+    for i, lt in enumerate(raw):
+        lpath = f"lights[{i}]"
+        only(lt, ("type", "pos", "color", "intensity", "radius", "dir", "inner_angle", "outer_angle"), lpath)
+        ltype = lt.get("type", "point")
+        if ltype not in ("point", "spot"):
+            raise ValueError(f"{lpath}.type must be 'point' or 'spot'")
+        entry = {
+            "type": ltype,
+            "pos": vector(lt.get("pos"), 3, -100_000, 100_000, f"{lpath}.pos"),
+            "color": vector(lt.get("color", (255, 210, 140)), 3, 0, 255, f"{lpath}.color"),
+            "intensity": float(number(lt.get("intensity", 1.0), 0.0, 10.0, f"{lpath}.intensity")),
+            "radius": float(number(lt.get("radius", 160.0), 1.0, 100_000, f"{lpath}.radius")),
+        }
+        if ltype == "spot":
+            entry["dir"] = vector(lt.get("dir", (0, 1, 0)), 3, -100, 100, f"{lpath}.dir")
+            entry["inner_angle"] = float(number(lt.get("inner_angle", 20.0), 0.5, 89.0, f"{lpath}.inner_angle"))
+            entry["outer_angle"] = float(number(lt.get("outer_angle", 40.0), 1.0, 89.5, f"{lpath}.outer_angle"))
+        out.append(entry)
+    return tuple(out)
 
 
 def fog_settings(raw):
@@ -164,6 +195,8 @@ class Recipe:
     generator_params: dict = field(default_factory=dict)
     fog: dict | None = None
     animation: dict | None = None
+    lights: tuple = ()
+    post: dict | None = None
 
     @classmethod
     def parse(cls, raw, *, base_dir=None):
@@ -184,6 +217,8 @@ class Recipe:
                 "params",
                 "fog",
                 "animation",
+                "lights",
+                "post",
             ],
             "recipe",
         )
@@ -244,6 +279,8 @@ class Recipe:
             generator_params=gen_params,
             fog=fog_settings(raw.get("fog")),
             animation=anim_raw,
+            lights=lights_settings(raw.get("lights")),
+            post=post_settings(raw.get("post")),
         )
 
     def scene(self):
@@ -297,6 +334,8 @@ class Recipe:
                 palette=self.palette,
                 fog=self.fog,
                 base_dir=self.base_dir,
+                lights=self.lights,
+                post=self.post,
             )
         return Renderer(
             self.scene(),
@@ -307,6 +346,8 @@ class Recipe:
             shadow_extent="auto",
             fog=self.fog,
             base_dir=self.base_dir,
+            lights=self.lights,
+            post=self.post,
         )
 
     def view(self, **overrides):
