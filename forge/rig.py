@@ -54,6 +54,26 @@ def _mat3_to_quat(R):
     return q / max(1e-12, float(np.linalg.norm(q)))
 
 
+def _quat_to_mat3(q):
+    """Convert unit quaternion (w, x, y, z) to a 3x3 rotation matrix."""
+    q = np.asarray(q, dtype=np.float64)
+    n = float(np.linalg.norm(q))
+    if n < 1e-12:
+        return np.eye(3, dtype=np.float64)
+    w, x, y, z = q / n
+    xx, yy, zz = x * x, y * y, z * z
+    xy, xz, yz = x * y, x * z, y * z
+    wx, wy, wz = w * x, w * y, w * z
+    return np.array(
+        [
+            [1.0 - 2.0 * (yy + zz), 2.0 * (xy - wz), 2.0 * (xz + wy)],
+            [2.0 * (xy + wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz - wx)],
+            [2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - 2.0 * (xx + yy)],
+        ],
+        dtype=np.float64,
+    )
+
+
 def _quat_mul(a, b):
     aw, ax, ay, az = a
     bw, bx, by, bz = b
@@ -117,18 +137,28 @@ class Skeleton:
                 self.rest_world[i] = pw @ _mat4(rot, lpos)
         self.inv_bind = np.linalg.inv(self.rest_world)
 
-    def pose_matrices(self, rotations=None, translations=None):
-        """Compute (pose_world, skin_matrices) for given per-bone Euler rotations (deg) & offsets."""
+    def pose_matrices(self, rotations=None, translations=None, *, rotations_quat=None, scales=None):
+        """Compute (pose_world, skin_matrices) for per-bone Euler/quat rotations, offsets, and scales."""
         rots = rotations or {}
+        qrots = rotations_quat or {}
         trans = translations or {}
-        for name in set(rots) | set(trans):
+        scs = scales or {}
+        for name in set(rots) | set(qrots) | set(trans) | set(scs):
             if name not in self.index:
                 raise ValueError(f"Unknown bone in pose: {name!r}")
         world = np.zeros_like(self.rest_world)
         for i, b in enumerate(self.bones):
             base_rot = euler(*b.rot) if any(b.rot) else np.eye(3, dtype=np.float64)
-            delta_rot = euler(*rots[b.name]) if b.name in rots else np.eye(3, dtype=np.float64)
+            if b.name in qrots:
+                delta_rot = _quat_to_mat3(qrots[b.name])
+            elif b.name in rots:
+                delta_rot = euler(*rots[b.name])
+            else:
+                delta_rot = np.eye(3, dtype=np.float64)
             lrot = base_rot @ delta_rot
+            if b.name in scs:
+                s = np.asarray(scs[b.name], dtype=np.float64)
+                lrot = lrot * s[None, :]
             lpos = self.local_rest_pos[i] + np.asarray(trans.get(b.name, (0, 0, 0)), dtype=np.float64)
             local = _mat4(lrot, lpos)
             p = self.parents[i]
@@ -203,8 +233,17 @@ def bind_parts(scene, skeleton, part_map, *, default_bone=None):
     if fallback not in skeleton.index:
         raise ValueError(f"Unknown default bone: {fallback!r}")
     all_joints, all_weights = [], []
+    # Sort keys longest-first so prefix matches for sub-parts (e.g. foo_cap0 -> foo) are unambiguous.
+    sorted_keys = sorted(part_map.keys(), key=len, reverse=True)
     for part in scene.parts:
-        bname = part_map.get(part.name, fallback)
+        bname = part_map.get(part.name)
+        if bname is None:
+            for key in sorted_keys:
+                if part.name.startswith(key + "_"):
+                    bname = part_map[key]
+                    break
+        if bname is None:
+            bname = fallback
         if bname not in skeleton.index:
             raise ValueError(f"Unknown bone {bname!r} for part {part.name!r}")
         bi = skeleton.index[bname]
@@ -218,11 +257,26 @@ def bind_parts(scene, skeleton, part_map, *, default_bone=None):
     return SkinBinding(all_joints, all_weights)
 
 
-def skin_scene(scene, skeleton, binding, *, rotations=None, translations=None, method="lbs"):
+def skin_scene(
+    scene,
+    skeleton,
+    binding,
+    *,
+    rotations=None,
+    translations=None,
+    rotations_quat=None,
+    scales=None,
+    method="lbs",
+):
     """Deform a Scene with LBS or DQS skinning and return a new posed Scene."""
     if method not in ("lbs", "dqs"):
         raise ValueError(f"Unknown skinning method: {method!r} (expected 'lbs' or 'dqs')")
-    _, skin_mats = skeleton.pose_matrices(rotations, translations)
+    _, skin_mats = skeleton.pose_matrices(
+        rotations, translations, rotations_quat=rotations_quat, scales=scales
+    )
+    if method == "dqs" and scales:
+        # DQS is strictly rigid; fall back to LBS when non-uniform scale is active.
+        method = "lbs"
     if method == "dqs":
         dqs = [_mat4_to_dq(m) for m in skin_mats]
         qr_all = np.stack([q[0] for q in dqs], axis=0)  # (B, 4)
@@ -269,7 +323,6 @@ def skin_scene(scene, skeleton, binding, *, rotations=None, translations=None, m
             qr /= norm
             qd /= norm
 
-            # Rotate vector v by unit quaternion qr = (w, x, y, z)
             rw = qr[:, 0:1]
             rv = qr[:, 1:4]
             dw = qd[:, 0:1]

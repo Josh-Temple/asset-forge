@@ -35,8 +35,9 @@ def parser():
         ("audit", "compare three full-length views"),
         ("face_audit", "compare three 444-pixel head views"),
         ("score", "run both audits and score the six views"),
-        ("export", "write static OBJ / glTF 2.0 with materials"),
+        ("export", "write static, skinned or animated OBJ / glTF 2.0 with materials"),
         ("turntable", "encode one seamless orbit with ffmpeg"),
+        ("animate", "render a declarative animation clip to MP4 or PNG sequence"),
         ("batch", "render or score recipe variants from a manifest"),
     ]:
         p = tasks.add_parser(name, help=help_text, description=help_text)
@@ -55,11 +56,11 @@ def parser():
             p.add_argument(
                 "--ss",
                 type=int,
-                default=2 if name == "turntable" else 3,
+                default=2 if name in ("turntable", "animate") else 3,
                 choices=range(1, 9),
                 help="samples per axis; use 3 for published scores",
             )
-        if name in ("render", "hero", "turntable"):
+        if name in ("render", "hero", "turntable", "animate"):
             p.add_argument("--size", metavar="WIDTHxHEIGHT")
             for name_arg in ("yaw", "pitch", "roll", "scale", "fov", "distance", "near"):
                 p.add_argument("--" + name_arg, type=float)
@@ -84,6 +85,11 @@ def parser():
             p.add_argument("--fps", type=int, default=30)
             p.add_argument("--seconds", type=float, default=8)
             p.add_argument("--sheet", type=Path, help="also save eight equally spaced views")
+        elif name == "animate":
+            p.add_argument("--clip", help="animation clip name (defaults to first clip)")
+            p.add_argument("--fps", type=int, help="override animation fps")
+            p.add_argument("--seconds", type=float, help="override clip duration in seconds")
+            p.add_argument("--sheet", type=Path, help="also save an 8-frame contact sheet PNG")
     return root
 
 
@@ -237,15 +243,39 @@ def run(args):
             args.sheet,
             args.duo,
         )
+    if task == "animate":
+        from .movie import animate_clip
+
+        return animate_clip(
+            recipe,
+            out,
+            args.ss,
+            camera_args(args),
+            args.shadow,
+            clip_name=args.clip,
+            fps=args.fps,
+            seconds=args.seconds,
+            sheet=args.sheet,
+        )
     if task == "export":
+        from .anim import clip_to_gltf_animation, parse_animation_spec
         from .dsl import build_scene_with_rig
         from .export import export
 
-        skeleton = binding = None
+        skeleton = binding = animations = None
         if recipe.subject == "scene":
+            has_anim = recipe.animation is not None
             scene, skeleton, binding = build_scene_with_rig(
-                recipe.scene_spec, palette=recipe.palette, base_dir=recipe.base_dir
+                recipe.scene_spec,
+                palette=recipe.palette,
+                base_dir=recipe.base_dir,
+                apply_pose=not has_anim,
             )
+            if has_anim and skeleton is not None:
+                anim_fps, clips = parse_animation_spec(recipe.animation)
+                animations = [
+                    clip_to_gltf_animation(clip, skeleton, fps=anim_fps) for clip in clips.values()
+                ]
         else:
             scene = recipe.scene()
         result = export(
@@ -256,6 +286,7 @@ def run(args):
             palette=recipe.palette,
             skeleton=skeleton,
             binding=binding,
+            animations=animations,
         )
         if args.check:
             from .check import verify

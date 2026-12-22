@@ -422,7 +422,7 @@ def _build_node(node, *, palette, base_dir, path):
     return sub
 
 
-def _apply_rig(scene, rig_spec):
+def _apply_rig(scene, rig_spec, *, apply_pose=True):
     _only(rig_spec, ("bones", "method", "falloff", "pose", "translations", "part_map"), "scene.rig")
     raw_bones = rig_spec.get("bones")
     if not isinstance(raw_bones, list) or not raw_bones:
@@ -463,12 +463,12 @@ def _apply_rig(scene, rig_spec):
             k: _vec(v, 3, -100_000, 100_000, f"scene.rig.translations.{k}")
             for k, v in translations.items()
         }
-    if pose or translations:
+    if apply_pose and (pose or translations):
         scene = skin_scene(scene, skeleton, binding, rotations=pose, translations=translations, method=method)
     return scene, skeleton, binding
 
 
-def build_scene_with_rig(spec, *, palette=PALETTE, base_dir=None):
+def build_scene_with_rig(spec, *, palette=PALETTE, base_dir=None, apply_pose=True):
     """Build (Scene, Skeleton | None, SkinBinding | None) from a declarative scene DSL."""
     rig_spec = None
     if isinstance(spec, list):
@@ -488,7 +488,7 @@ def build_scene_with_rig(spec, *, palette=PALETTE, base_dir=None):
     if not scene.parts:
         raise ValueError("scene produced no visible geometry")
     if rig_spec is not None:
-        return _apply_rig(scene, rig_spec)
+        return _apply_rig(scene, rig_spec, apply_pose=apply_pose)
     return scene, None, None
 
 

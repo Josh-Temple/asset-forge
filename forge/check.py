@@ -178,9 +178,48 @@ def check_gltf(path):
                     and w_arr.min() >= -1e-6,
                     "Invalid skin weights or joint indices",
                 )
+            for target_dict in prim.get("targets", []):
+                require("POSITION" in target_dict, "Morph target missing POSITION")
+                delta = read(target_dict["POSITION"], "VEC3")
+                require(delta.shape == p.shape and np.isfinite(delta).all(), "Invalid morph target delta")
             positions.append(p)
             faces.append(f + base)
             base += len(p)
+
+    # Validate glTF 2.0 animations if present.
+    for anim in model.get("animations", []):
+        samplers = anim.get("samplers", [])
+        channels = anim.get("channels", [])
+        require(bool(samplers) and bool(channels), "Animation must have samplers and channels")
+        for ch in channels:
+            s = index(samplers, ch["sampler"])
+            tgt = ch["target"]
+            node_idx = tgt["node"]
+            node = index(model["nodes"], node_idx)
+            cpath = tgt["path"]
+            require(cpath in ("translation", "rotation", "scale", "weights"), "Unsupported animation path")
+            interp = s.get("interpolation", "LINEAR")
+            require(interp in ("STEP", "LINEAR", "CUBICSPLINE"), "Unsupported animation interpolation")
+            times = read(s["input"], "SCALAR", comp_type=5126, require_target=False).ravel()
+            require(
+                np.isfinite(times).all()
+                and times[0] >= -1e-6
+                and (len(times) == 1 or np.all(np.diff(times) > 0)),
+                "Invalid animation keyframe timestamps",
+            )
+            kind = {"translation": "VEC3", "scale": "VEC3", "rotation": "VEC4", "weights": "SCALAR"}[cpath]
+            vals = read(s["output"], kind, comp_type=5126, require_target=False)
+            require(np.isfinite(vals).all(), "Non-finite animation output values")
+            if cpath == "weights":
+                mesh = index(model["meshes"], node["mesh"])
+                n_targets = len(mesh.get("weights", []))
+                require(n_targets > 0 and len(vals) == len(times) * n_targets, "Morph weight count mismatch")
+            else:
+                require(len(vals) == len(times), "Animation output length mismatch")
+                if cpath == "rotation":
+                    norms = np.linalg.norm(vals, axis=1)
+                    require(np.allclose(norms, 1.0, atol=1e-4), "Non-unit animation quaternion")
+
     return geometry(np.concatenate(positions), np.concatenate(faces))
 
 
