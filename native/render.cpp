@@ -242,9 +242,22 @@ inline float boundary(const Pixel &a, const Pixel &b, const Face *faces, const M
 
 inline uint8_t byte(float c) { return uint8_t(std::clamp(c + .5f, 0.f, 255.f)); }
 
-extern "C" int render(const Vertex *verts, int nv, const Face *faces, int nf, const Material *mats,
-                      const float *params, int w, int h, int ss, int shadow_size, uint8_t *image,
-                      float *shadows, int reuse) try {
+inline V sample_texture(const uint8_t *tex_buf, const TexInfo &ti, float u, float v) {
+    float fu = fract(u) * (ti.w - 1);
+    float fv = fract(v) * (ti.h - 1);
+    int x0 = int(std::floor(fu)), y0 = int(std::floor(fv));
+    int x1 = min(ti.w - 1, x0 + 1), y1 = min(ti.h - 1, y0 + 1);
+    float tx = fu - x0, ty = fv - y0;
+    auto px = [&](int x, int y) {
+        const uint8_t *p = tex_buf + ti.offset + 3 * (y * ti.w + x);
+        return V{float(p[0]), float(p[1]), float(p[2])};
+    };
+    return mix(mix(px(x0, y0), px(x1, y0), tx), mix(px(x0, y1), px(x1, y1), tx), ty);
+}
+
+extern "C" int render_ex(const Vertex *verts, int nv, const Face *faces, int nf, const Material *mats,
+                         const float *params, int w, int h, int ss, int shadow_size, uint8_t *image,
+                         float *shadows, int reuse, const uint8_t *tex_buf, const TexInfo *tex_info) try {
     V vec[5];
     for (int i = 0; i < 5; ++i)
         vec[i] = {params[i * 3], params[i * 3 + 1], params[i * 3 + 2]};
@@ -361,9 +374,23 @@ extern "C" int render(const Vertex *verts, int nv, const Face *faces, int nf, co
                         float u = a.u * s + b.u * r + d.u * t;
                         if (int(m.kind) == HAIR && max({a.u, b.u, d.u}) - min({a.u, b.u, d.u}) > .5f)
                             u += (a.u < .5f) * s + (b.u < .5f) * r + (d.u < .5f) * t;
-                        c = shade(m, pos, n, tangent, view, key, shadow, u,
-                                  a.v * s + b.v * r + d.v * t, a.paint * s + b.paint * r + d.paint * t,
+                        float vv = a.v * s + b.v * r + d.v * t;
+                        if (tex_buf && tex_info && tex_info[f.material].w > 0 &&
+                            tex_info[f.material].h > 0) {
+                            V tex_col = sample_texture(tex_buf, tex_info[f.material], u, vv);
+                            m.base = tex_col;
+                            m.shade = tex_col * .58f;
+                        }
+                        c = shade(m, pos, n, tangent, view, key, shadow, u, vv,
+                                  a.paint * s + b.paint * r + d.paint * t,
                                   1.f / cam.local_scale(sample.z));
+                        if (params[28] > params[27] && int(m.kind) != EMISSIVE &&
+                            int(m.kind) != WASH) {
+                            float dist = cam.perspective() ? max(0.f, cam.distance - sample.z)
+                                                           : max(0.f, -sample.z);
+                            float fog_t = smooth(params[27], params[28], dist);
+                            c = mix(c, V{params[24], params[25], params[26]}, fog_t);
+                        }
                         stroke = int(m.kind) == STROKE;
                         coverage += 1;
                     }
@@ -388,5 +415,12 @@ extern "C" int render(const Vertex *verts, int nv, const Face *faces, int nf, co
     return 0;
 } catch (...) {
     return -1;
+}
+
+extern "C" int render(const Vertex *verts, int nv, const Face *faces, int nf, const Material *mats,
+                      const float *params, int w, int h, int ss, int shadow_size, uint8_t *image,
+                      float *shadows, int reuse) {
+    return render_ex(verts, nv, faces, nf, mats, params, w, h, ss, shadow_size, image, shadows, reuse,
+                     nullptr, nullptr);
 }
 } // namespace forge

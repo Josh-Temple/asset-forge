@@ -1,4 +1,4 @@
-"""Bridge to the orthographic and perspective CPU rasterizer."""
+"""Bridge to the orthographic and perspective CPU rasterizer with fog and custom textures."""
 
 import ctypes as ct
 import os
@@ -10,6 +10,7 @@ from threading import Lock
 
 import numpy as np
 from numpy.ctypeslib import ndpointer
+from PIL import Image
 
 from .geometry import rotate
 from .materials import PALETTE, table
@@ -28,6 +29,10 @@ def library():
     i = ct.c_int
     lib.render.argtypes = [f32, i, i32, i, f32, f32, i, i, i, i, u8, f32, i]
     lib.render.restype = i
+    lib.render_ex.argtypes = [
+        f32, i, i32, i, f32, f32, i, i, i, i, u8, f32, i, ct.c_void_p, ct.c_void_p
+    ]
+    lib.render_ex.restype = i
     lib.fabric_tile.argtypes = [f32, i, ct.c_float, ct.c_float, u8]
     lib.fabric_tile.restype = None
     lib.nearest_rgb.argtypes = [u8, u8, boolean, boolean, i, i, i]
@@ -57,6 +62,36 @@ def match(a, b, ma, mb, radius):
     )
 
 
+def _pack_textures(palette, base_dir=None):
+    """Load per-material RGB textures into a contiguous buffer and (offset, w, h) table."""
+    has_any = any(m.texture for m in palette.values())
+    if not has_any:
+        return None, None
+    chunks = []
+    info = np.zeros((len(palette), 3), dtype=np.int32)
+    offset = 0
+    for idx, m in enumerate(palette.values()):
+        if not m.texture:
+            continue
+        p = Path(m.texture)
+        if not p.is_absolute():
+            candidates = ([Path(base_dir) / p] if base_dir is not None else []) + [ROOT / p, p]
+            p = next((c for c in candidates if c.is_file()), candidates[0])
+        if not p.is_file():
+            raise ValueError(f"Material texture not found: {m.texture}")
+        with Image.open(p) as im:
+            rgb = np.ascontiguousarray(im.convert("RGB"), dtype=np.uint8)
+        h, w, _ = rgb.shape
+        if w < 1 or h < 1 or w > 4096 or h > 4096:
+            raise ValueError(f"Unsupported texture dimensions {w}x{h} for {m.texture}")
+        info[idx] = (offset, w, h)
+        chunks.append(rgb.ravel())
+        offset += rgb.nbytes
+    tex_buf = np.ascontiguousarray(np.concatenate(chunks), dtype=np.uint8)
+    tex_info = np.ascontiguousarray(info, dtype=np.int32)
+    return tex_buf, tex_info
+
+
 @dataclass(frozen=True)
 class Camera:
     width: int = 280
@@ -71,7 +106,14 @@ class Camera:
     distance: float = 0.0
     near: float = 5.0
 
-    def params(self, light, ink, shadow_center=(0.0, 268.0, 0.0), shadow_extent=570.0):
+    def params(
+        self,
+        light,
+        ink,
+        shadow_center=(0.0, 268.0, 0.0),
+        shadow_extent=570.0,
+        fog=None,
+    ):
         if (
             np.shape(self.center) != (3,)
             or np.shape(self.shift) != (2,)
@@ -92,6 +134,13 @@ class Camera:
             focal = (self.height * 0.5) / np.tan(np.deg2rad(self.fov * 0.5))
             eff_scale = focal / self.distance
         target = self.center - (rot[:2].T @ self.shift) / eff_scale
+        if fog is not None:
+            fc = fog.get("color", (228.0, 198.0, 165.0))
+            f_start = float(fog.get("start", 0.0))
+            f_end = float(fog.get("end", 0.0))
+            fog_vals = (*fc, f_start, f_end)
+        else:
+            fog_vals = (0.0, 0.0, 0.0, 0.0, 0.0)
         return np.array(
             [
                 *target,
@@ -104,6 +153,7 @@ class Camera:
                 self.near,
                 *shadow_center,
                 shadow_extent,
+                *fog_vals,
             ],
             np.float32,
         )
@@ -131,12 +181,15 @@ class Renderer:
         palette=PALETTE,
         shadow_center=None,
         shadow_extent=None,
+        fog=None,
+        base_dir=None,
     ):
         self._draw_lock = Lock()
-        self.light, self.ink = light, ink
+        self.light, self.ink, self.fog = light, ink, fog
         self.materials = table(palette)
         if self.materials.shape != (len(palette), 15) or not np.isfinite(self.materials).all():
             raise ValueError("Invalid materials")
+        self._tex_buf, self._tex_info = _pack_textures(palette, base_dir=base_dir)
         names = list(palette)
         if not scene.parts:
             raise ValueError("Empty scene")
@@ -194,9 +247,11 @@ class Renderer:
             or shadow > 8192
         ):
             raise ValueError("Use dimensions 1–16384, ≤60M samples, shadow map 1–8192")
-        params = camera.params(self.light, self.ink, self._shadow_center, self._shadow_extent)
+        params = camera.params(
+            self.light, self.ink, self._shadow_center, self._shadow_extent, fog=self.fog
+        )
         if (
-            params.shape != (24,)
+            params.shape != (29,)
             or not np.isfinite(params).all()
             or np.abs(params[:3] * params[15]).max() > 100_000_000
             or np.abs(params[12:15]).max() > 10_000
@@ -208,7 +263,9 @@ class Renderer:
         if not reuse:
             self._shadows = np.empty((2, shadow, shadow), dtype=np.float32)
             self._shadow_key = None
-        if library().render(
+        tex_ptr = self._tex_buf.ctypes.data if self._tex_buf is not None else None
+        info_ptr = self._tex_info.ctypes.data if self._tex_info is not None else None
+        if library().render_ex(
             self.v,
             len(self.v),
             self.f,
@@ -222,6 +279,8 @@ class Renderer:
             pixels,
             self._shadows,
             int(reuse),
+            tex_ptr,
+            info_ptr,
         ):
             raise MemoryError("Cannot allocate renderer buffers")
         self._shadow_key = key

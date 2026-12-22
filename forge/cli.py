@@ -25,6 +25,10 @@ def parser():
     tasks.add_parser("build", help="compile and load the CPU renderer")
     verify = tasks.add_parser("verify", help="read back Forge OBJ, glTF or MP4 assets")
     verify.add_argument("paths", type=Path, nargs="+")
+    qa = tasks.add_parser("qa", help="run reference-free geometry and silhouette QA")
+    qa.add_argument("--config", type=Path, required=True, help="version 1 JSON recipe")
+    qa.add_argument("--silhouette", action="store_true", help="render quick 3-view silhouette checks")
+    qa.add_argument("--out", type=Path, help="optional path to write qa.json")
     for name, help_text in [
         ("render", "render a recipe from a free camera"),
         ("hero", "posed figure with a folded paper umbrella"),
@@ -191,6 +195,23 @@ def run(args):
         from .check import verify
 
         return verify(args.paths)
+    if task == "qa":
+        from .qa import audit_scene
+
+        raw = read_json(args.config)
+        recipe = Recipe.parse(raw, base_dir=args.config.parent)
+        report = audit_scene(
+            recipe.scene(),
+            palette=recipe.palette,
+            check_silhouette=args.silhouette,
+            fog=recipe.fog,
+            base_dir=recipe.base_dir,
+        )
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            report["path"] = str(args.out)
+        return report
     out = args.out
     if task == "batch":
         return batch(args.manifest, out, args.ss, args.sheet, args.columns)

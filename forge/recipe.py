@@ -9,7 +9,7 @@ import numpy as np
 
 from .dsl import GENERATORS, _register_builtins, build_scene, validate_scene_spec
 from .geometry import unit
-from .materials import MOTIFS, PALETTE
+from .materials import KIND_NAMES, MOTIFS, PALETTE, Material
 from .render import Camera, Renderer
 
 
@@ -60,18 +60,40 @@ def read_json(path):
 
 
 def colors(overrides):
-    only(overrides, PALETTE, "palette")
+    if not isinstance(overrides, dict):
+        raise ValueError("palette must be an object")
     mats = PALETTE.copy()
     for key, values in overrides.items():
-        mat = mats[key]
-        allowed = ["base", "shade", "line"]
-        if mat.textile:
-            allowed += ["pattern", "repeat", "dye"]
+        if not isinstance(key, str) or not key:
+            raise ValueError("Material name must be a non-empty string")
+        is_new = key not in mats
+        if is_new:
+            mat = Material((200, 200, 200), (120, 120, 120))
+            allowed = ["base", "shade", "line", "kind", "group", "casts", "pattern", "repeat", "dye", "texture"]
+        else:
+            mat = mats[key]
+            allowed = ["base", "shade", "line", "texture", "kind", "casts"]
+            if mat.textile:
+                allowed += ["pattern", "repeat", "dye"]
         only(values, allowed, f"material {key}")
         changes = values.copy()
         for k in ("base", "shade", "dye"):
             if k in changes:
                 changes[k] = vector(changes[k], 3, 0, 255, k)
+        if "kind" in changes:
+            kval = changes["kind"]
+            if not isinstance(kval, str) or kval not in KIND_NAMES:
+                raise ValueError(f"Unknown material kind {kval!r} in material {key}")
+            changes["kind"] = KIND_NAMES[kval]
+        if "group" in changes:
+            if type(changes["group"]) is not int or not 0 <= changes["group"] <= 1000:
+                raise ValueError(f"material {key} group must be an int in [0, 1000]")
+        if "casts" in changes:
+            if type(changes["casts"]) is not bool:
+                raise ValueError(f"material {key} casts must be a boolean")
+        if "texture" in changes and changes["texture"] is not None:
+            if not isinstance(changes["texture"], str) or not changes["texture"]:
+                raise ValueError(f"material {key} texture must be a non-empty path string")
         if "pattern" in changes and changes["pattern"] not in MOTIFS:
             raise ValueError("pattern must be " + ", ".join(MOTIFS))
         if "repeat" in changes:
@@ -80,6 +102,18 @@ def colors(overrides):
             number(changes["line"], 0, 1.2, "line")
         mats[key] = replace(mat, **changes)
     return mats
+
+
+def fog_settings(raw):
+    if raw is None:
+        return None
+    only(raw, ("color", "start", "end"), "fog")
+    color = vector(raw.get("color", (228, 198, 165)), 3, 0, 255, "fog.color")
+    start = number(raw.get("start", 200.0), 0, 100_000, "fog.start")
+    end = number(raw.get("end", 1000.0), 0, 100_000, "fog.end")
+    if end < start:
+        raise ValueError("fog.end must be >= fog.start")
+    return {"color": color, "start": float(start), "end": float(end)}
 
 
 def camera_settings(d):
@@ -127,6 +161,7 @@ class Recipe:
     scene_spec: object = None
     base_dir: Path | None = None
     generator_params: dict = field(default_factory=dict)
+    fog: dict | None = None
 
     @classmethod
     def parse(cls, raw, *, base_dir=None):
@@ -145,6 +180,7 @@ class Recipe:
                 "camera",
                 "scene",
                 "params",
+                "fog",
             ],
             "recipe",
         )
@@ -200,6 +236,7 @@ class Recipe:
             scene_spec=scene_spec,
             base_dir=resolved_dir,
             generator_params=gen_params,
+            fog=fog_settings(raw.get("fog")),
         )
 
     def scene(self):
@@ -246,7 +283,14 @@ class Recipe:
 
     def renderer(self):
         if self.subject in ("woman", "hero", "wagasa"):
-            return Renderer(self.scene(), ink=self.ink, light=self.light, palette=self.palette)
+            return Renderer(
+                self.scene(),
+                ink=self.ink,
+                light=self.light,
+                palette=self.palette,
+                fog=self.fog,
+                base_dir=self.base_dir,
+            )
         return Renderer(
             self.scene(),
             ink=self.ink,
@@ -254,6 +298,8 @@ class Recipe:
             palette=self.palette,
             shadow_center="auto",
             shadow_extent="auto",
+            fog=self.fog,
+            base_dir=self.base_dir,
         )
 
     def view(self, **overrides):

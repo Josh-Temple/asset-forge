@@ -56,7 +56,12 @@ struct Material {
 };
 static_assert(sizeof(Material) == 15 * sizeof(float) && sizeof(Vertex) == 12 * sizeof(float) &&
               sizeof(Face) == 4 * sizeof(int32_t));
-enum Kind { PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH };
+enum Kind {
+    PLAIN, SKIN, FACE, HAIR, GOLD, WAVE, JACQUARD, OBI, STROKE, SILK, WOOD, LINING, WASH, EMISSIVE
+};
+struct TexInfo {
+    int offset, w, h;
+};
 struct Camera {
     V origin, right, down, forward;
     float scale;
