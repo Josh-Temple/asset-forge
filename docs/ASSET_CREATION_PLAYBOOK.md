@@ -25,7 +25,7 @@
 
 ## 3. ルートA（CC0 `hm08` 素体ベース）の具体的なコツ
 
-MakeHuman コア素体 **`hm08`（`base.obj` / CC0 1.0）** は、`body`（約14.7k頂点 / 27k三角形・UV完備）に加えて、`helper-skirt`（袴・着物裾用）、`helper-tights`（密着衣装用）、`helper-l-eye` / `helper-r-eye`（実3D眼球）、さらに **125個の `joint-*` ランドマーク** を内蔵しており、`asset-forge` と極めて相性が良い。
+MakeHuman コア素体 **`hm08`（同梱パス: `assets/base_meshes/makehuman_hm08_base.obj` / CC0 1.0）** は、`body`（約14.7k頂点 / 27k三角形・UV完備）に加えて、`helper-skirt`（袴・着物裾用）、`helper-tights`（密着衣装用）、`helper-l-eye` / `helper-r-eye`（実3D眼球）、さらに **125個の `joint-*` ランドマーク** を内蔵しており、`asset-forge` と極めて相性が良い。
 
 ### 3.1 座標系変換と巻き順反転（必須）
 - Forge 座標系は **`+X` 右（MakeHumanでは解剖学的左）、`+Y` 下向き（`-Y` が上）、`+Z` 正面、足裏 `y = 0.0`**。
