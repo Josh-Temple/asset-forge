@@ -36,6 +36,7 @@ def parser():
         ("face_audit", "compare three 444-pixel head views"),
         ("score", "run both audits and score the six views"),
         ("export", "write static, skinned or animated OBJ / glTF 2.0 with materials"),
+        ("lod", "decimate a scene via QEM and export LOD OBJ / glTF 2.0"),
         ("turntable", "encode one seamless orbit with ffmpeg"),
         ("animate", "render a declarative animation clip to MP4 or PNG sequence"),
         ("batch", "render or score recipe variants from a manifest"),
@@ -52,7 +53,7 @@ def parser():
         else:
             p.add_argument("--config", type=Path, help="version 1 JSON recipe")
         p.add_argument("--out", type=Path, required=True, help="destination file or directory")
-        if name != "export":
+        if name not in ("export", "lod"):
             p.add_argument(
                 "--ss",
                 type=int,
@@ -74,12 +75,20 @@ def parser():
             p.add_argument(
                 "--require", type=float, metavar="SCORE", help="exit 3 below this unrounded score"
             )
-        elif name == "export":
+        elif name in ("export", "lod"):
             p.add_argument("--format", choices=["both", "obj", "gltf"], default="both")
             p.add_argument("--name", help="portable output stem, defaults to subject")
             p.add_argument(
                 "--check", action="store_true", help="read and validate the exported package"
             )
+            if name == "lod":
+                p.add_argument("--ratio", type=float, default=0.5, help="target triangle ratio in (0, 1]")
+                p.add_argument("--target-triangles", type=int, help="optional absolute target triangle count")
+                p.add_argument(
+                    "--no-preserve-boundary",
+                    action="store_true",
+                    help="allow boundary edges to collapse freely",
+                )
         elif name == "turntable":
             p.add_argument("--duo", action="store_true", help="side-by-side full and head cameras")
             p.add_argument("--fps", type=int, default=30)
@@ -257,6 +266,30 @@ def run(args):
             seconds=args.seconds,
             sheet=args.sheet,
         )
+    if task == "lod":
+        from .export import export
+        from .lod import decimate_scene
+
+        scene = recipe.scene()
+        stats = decimate_scene(
+            scene,
+            target_ratio=args.ratio,
+            target_triangles=args.target_triangles,
+            preserve_boundary=not args.no_preserve_boundary,
+        )
+        result = export(
+            scene,
+            out,
+            name=args.name or f"{recipe.subject}_lod",
+            fmt=args.format,
+            palette=recipe.palette,
+        )
+        result["lod"] = stats
+        if args.check:
+            from .check import verify
+
+            result["verified"] = verify(result["paths"])
+        return result
     if task == "export":
         from .anim import clip_to_gltf_animation, parse_animation_spec
         from .dsl import build_scene_with_rig
