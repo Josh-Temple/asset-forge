@@ -2,7 +2,7 @@
 
 江戸の人物、和装、小道具を立体で組み、墨線と段階的な陰影で描くヘッドレスツール。Python でパラメトリック曲面を作り、自作の C++17 CPU ラスタライザーで描画する。Blender、外部レンダラー、画像生成モデルは使わない。参照画を読むのは比較監査だけ。動画のエンコードに ffmpeg を使う。
 
-[八咫丸向けCLI](docs/CLI.md) · [設計と拡張](docs/ARCHITECTURE.md) · [制作監査ログ](AUDIT_LOG.md) · [採点方法](docs/SCORING.md)
+[八咫丸向けCLI](docs/CLI.md) · [顔・髪・衿の再現と hm08 実測](docs/ANIME_FACE_MODELING.md) · [設計と拡張](docs/ARCHITECTURE.md) · [制作監査ログ](AUDIT_LOG.md) · [採点方法](docs/SCORING.md)
 
 ## すぐに試す
 
